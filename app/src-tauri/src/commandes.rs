@@ -203,3 +203,15 @@ pub fn sauvegarder_base(etat: State<'_, Etat>) -> Resultat<String> {
     verrou(&etat)?.sauvegarder(&chemin)?;
     Ok(chemin.display().to_string())
 }
+
+#[tauri::command]
+pub fn lire_reglages(etat: State<'_, Etat>) -> crate::reglages::Reglages {
+    crate::reglages::Reglages::lire(&etat.dossier_donnees)
+}
+
+#[tauri::command]
+pub fn ecrire_reglages(reglages: crate::reglages::Reglages, etat: State<'_, Etat>) -> Resultat<()> {
+    reglages
+        .ecrire(&etat.dossier_donnees)
+        .map_err(|e| Erreur::Autre(e.to_string()))
+}

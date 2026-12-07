@@ -21,11 +21,38 @@
   --violet-fond: #eee9fc;
   --violet-texte: #4a2fa8;
   --rayon: 10px;
+  color-scheme: light;
   font-family: Inter, "Segoe UI", system-ui, sans-serif;
   font-size: 14px;
   color: var(--texte);
   background: var(--fond);
 }
+
+/* Mode sombre : thème choisi dans les Réglages, ou celui de Windows. */
+:root[data-theme="sombre"] {
+  --fond: #121418;
+  --surface: #1b1e24;
+  --bordure: #2c3038;
+  --bordure-champ: #3b414b;
+  --texte: #e8eaee;
+  --texte-2: #c5cad3;
+  --texte-doux: #9aa2af;
+  --accent: #6f9cf2;
+  --accent-fonce: #a9c4f7;
+  --accent-pale: #1d2b47;
+  --accent-tres-pale: #18223a;
+  --neutre-pale: #262a32;
+  --alerte-fond: #3a2f12;
+  --alerte-texte: #f2cf7a;
+  --succes-fond: #14321f;
+  --succes-texte: #8fd7a6;
+  --danger-fond: #3d1c17;
+  --danger-texte: #f0a093;
+  --violet-fond: #2a2245;
+  --violet-texte: #c3b3f5;
+  color-scheme: dark;
+}
+:root[data-theme="sombre"] .bouton:not(.secondaire):not(.lien) { color: #0d1626; }
 
 * { box-sizing: border-box; }
 body { margin: 0; }

@@ -5,7 +5,18 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { api, dansTauri } from "./api";
 
 const CLE_AU_DEMARRAGE = "maj.installerAuDemarrage";
-const INTERVALLE_MS = 24 * 60 * 60 * 1000;
+const CLE_INTERVALLE = "maj.intervalleMinutes";
+const CLE_AUTO = "maj.installerAutomatiquement";
+
+/** Fréquences de vérification proposées, en minutes. */
+export const INTERVALLES: { minutes: number; libelle: string }[] = [
+  { minutes: 1, libelle: "Toutes les minutes" },
+  { minutes: 5, libelle: "Toutes les 5 minutes" },
+  { minutes: 15, libelle: "Toutes les 15 minutes" },
+  { minutes: 60, libelle: "Toutes les heures" },
+  { minutes: 6 * 60, libelle: "Toutes les 6 heures" },
+  { minutes: 24 * 60, libelle: "Une fois par jour" },
+];
 
 type Etat =
   | { nom: "inactif" }
@@ -19,6 +30,10 @@ type Etat =
 
 class MiseAJour {
   etat = $state<Etat>({ nom: "inactif" });
+  /** Fréquence de vérification, en minutes. */
+  intervalleMinutes = $state(Number(localStorage.getItem(CLE_INTERVALLE)) || 60);
+  /** Installer dès qu'une mise à jour est trouvée, sans demander. */
+  automatique = $state(localStorage.getItem(CLE_AUTO) === "oui");
   #update: Update | null = null;
   #minuteur: ReturnType<typeof setInterval> | null = null;
 
@@ -26,12 +41,31 @@ class MiseAJour {
   demarrer() {
     if (!dansTauri || this.#minuteur) return;
     void this.verifier(true);
-    this.#minuteur = setInterval(() => void this.verifier(false), INTERVALLE_MS);
+    this.#programmer();
+  }
+
+  #programmer() {
+    if (this.#minuteur) clearInterval(this.#minuteur);
+    this.#minuteur = setInterval(() => void this.verifier(false), this.intervalleMinutes * 60_000);
+  }
+
+  changerIntervalle(minutes: number) {
+    this.intervalleMinutes = minutes;
+    localStorage.setItem(CLE_INTERVALLE, String(minutes));
+    if (dansTauri) this.#programmer();
+  }
+
+  changerAutomatique(actif: boolean) {
+    this.automatique = actif;
+    localStorage.setItem(CLE_AUTO, actif ? "oui" : "non");
+    if (actif && (this.etat.nom === "disponible" || this.etat.nom === "reportee")) void this.installer();
   }
 
   async verifier(auDemarrage = false) {
     if (!dansTauri) return;
     if (this.etat.nom === "telechargement" || this.etat.nom === "installation") return;
+    // Une mise à jour reportée par l'utilisateur ne doit pas réafficher le bandeau à chaque vérification.
+    const reportee = this.etat.nom === "reportee" ? this.etat.version : null;
     this.etat = { nom: "verification" };
     try {
       const update = await check();
@@ -41,11 +75,14 @@ class MiseAJour {
         return;
       }
       this.#update = update;
-      if (auDemarrage && localStorage.getItem(CLE_AU_DEMARRAGE) === update.version) {
+      if (this.automatique || (auDemarrage && localStorage.getItem(CLE_AU_DEMARRAGE) === update.version)) {
         await this.installer();
         return;
       }
-      this.etat = { nom: "disponible", version: update.version, notes: update.body ?? "" };
+      this.etat =
+        reportee === update.version
+          ? { nom: "reportee", version: update.version }
+          : { nom: "disponible", version: update.version, notes: update.body ?? "" };
     } catch (e) {
       this.etat = { nom: "erreur", message: String(e) };
     }
