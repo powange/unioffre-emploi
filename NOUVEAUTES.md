@@ -4,6 +4,12 @@ Chaque section est reprise telle quelle dans la note de version affichée par
 l'appli (« Voir les nouveautés »). Ajoutez la section de la nouvelle version
 dans la PR qui monte le numéro de version.
 
+## 0.18.0
+
+- Profil de recherche (Documents et CV) : compétences, contrats, télétravail et salaire souhaités. Chaque offre reçoit un score de correspondance, visible sur les cartes et dans la fiche, avec un tri « Meilleure correspondance ».
+- Fiche d'une offre : l'employeur dans le registre officiel des entreprises (SIREN, siège, effectif, activité).
+- Écran « Aujourd'hui » : bilan des candidatures (envoyées par semaine, taux de réponse, entretiens, résultats par plateforme).
+
 ## 0.17.0
 
 - Bouton « Chercher dans l'appli » : les offres de France Travail, Adzuna et Jooble s'affichent directement dans la recherche, avec vos clés d'API (Réglages › Clés d'API). Importez-les d'un clic ; celles déjà dans vos offres sont signalées.

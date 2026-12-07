@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { api, dansTauri } from "../lib/api";
   import type { AFaire, Rappel } from "../lib/types";
+  import BilanCandidatures from "./BilanCandidatures.svelte";
 
   let {
     onChange,
@@ -163,6 +164,8 @@
         </ul>
       </section>
     {/if}
+
+    <BilanCandidatures />
   {/if}
 </div>
 

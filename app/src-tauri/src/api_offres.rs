@@ -239,3 +239,20 @@ pub async fn chercher_api(
     }
     Ok(sortie)
 }
+
+/// Entreprises du registre officiel (API Recherche d'entreprises) qui
+/// correspondent au nom de l'employeur : SIREN, siège, activité, effectif.
+#[tauri::command]
+pub async fn fiche_entreprise(nom: String) -> Result<Vec<unioffre_enrich::Entreprise>, String> {
+    let nom = nom.trim();
+    if nom.chars().count() < 3 {
+        return Err("nom d'employeur trop court".into());
+    }
+    let r = client()?
+        .get(unioffre_enrich::url_recherche(nom, None))
+        .send()
+        .await
+        .map_err(|e| format!("registre des entreprises injoignable : {e}"))?;
+    let v = json(r).await?;
+    unioffre_enrich::lire_reponse(&v.to_string()).map_err(|e| e.to_string())
+}

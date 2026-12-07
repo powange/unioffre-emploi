@@ -12,6 +12,7 @@
   import Modale from "./Modale.svelte";
   import type { AnnonceBrute } from "../lib/types";
   import RechercheFederee from "./RechercheFederee.svelte";
+  import BadgeScore from "./BadgeScore.svelte";
   import LogoPlateforme from "./LogoPlateforme.svelte";
   import PanneauNavigateur from "./PanneauNavigateur.svelte";
   import { navigateur } from "../lib/navigateur.svelte";
@@ -424,7 +425,7 @@
             <span role="cell">{o.contrat ? CONTRATS[o.contrat] : "—"}{#if o.teletravail && o.teletravail !== "sur_site"}<span class="doux">{" · "}{TELETRAVAIL[o.teletravail]}</span>{/if}</span>
             <span role="cell">{salaire(o) ?? "—"}</span>
             <span role="cell" class="logos">{#each plateformes(o.sources) as src (src.annonce_id)}<span title={SOURCES[src.source]}><LogoPlateforme source={src.source} taille={16} /></span>{/each}</span>
-            <span role="cell"><span class="pastille" style:background={STATUTS[o.statut].fond} style:color={STATUTS[o.statut].texte}>{STATUTS[o.statut].libelle}</span></span>
+            <span role="cell" class="statut-score"><span class="pastille" style:background={STATUTS[o.statut].fond} style:color={STATUTS[o.statut].texte}>{STATUTS[o.statut].libelle}</span><BadgeScore offre={o} /></span>
           </button>
         {/each}
       </div>
@@ -435,8 +436,11 @@
         <li class="carte offre" onclick={(e) => clicCarte(e, o.id)}>
           <div class="ligne">
             <h2><button class="titre-offre" title="Voir le détail de l'offre" onclick={() => voir(o.id)}>{o.intitule}</button></h2>
-            <span class="pastille" style:background={STATUTS[o.statut].fond} style:color={STATUTS[o.statut].texte}>
-              {STATUTS[o.statut].libelle}
+            <span class="statut-score">
+              <BadgeScore offre={o} />
+              <span class="pastille" style:background={STATUTS[o.statut].fond} style:color={STATUTS[o.statut].texte}>
+                {STATUTS[o.statut].libelle}
+              </span>
             </span>
           </div>
           <div class="details">
@@ -572,10 +576,11 @@
   .compte { margin: -4px 0 0; font-size: 13px; color: var(--texte-doux); display: flex; gap: 12px; align-items: center; }
   .tableau { display: flex; flex-direction: column; border: 1px solid var(--bordure); border-radius: var(--rayon); overflow: hidden; background: var(--surface); }
   .rang {
-    display: grid; grid-template-columns: minmax(220px, 3fr) minmax(100px, 1.3fr) minmax(80px, 1fr) minmax(80px, 1fr) 90px 110px;
+    display: grid; grid-template-columns: minmax(220px, 3fr) minmax(100px, 1.3fr) minmax(80px, 1fr) minmax(80px, 1fr) 90px 150px;
     gap: 12px; align-items: center; padding: 10px 14px; border: 0; border-top: 1px solid var(--bordure);
     background: none; color: var(--texte); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
   }
+  .statut-score { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .rang:hover, .rang:focus-visible { background: var(--accent-tres-pale); }
   .entete-tableau { border-top: 0; cursor: default; font-size: 12px; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.04em; }
   .entete-tableau:hover { background: none; }
@@ -583,7 +588,7 @@
   .cellule-offre strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .doux { color: var(--texte-doux); font-size: 13px; }
   .logos { display: flex; gap: 4px; }
-  .partage .rang { grid-template-columns: minmax(160px, 1fr) 110px; }
+  .partage .rang { grid-template-columns: minmax(160px, 1fr) 150px; }
   .partage .rang > :nth-child(2), .partage .rang > :nth-child(3), .partage .rang > :nth-child(4), .partage .rang > :nth-child(5) { display: none; }
   .confirmation { display: flex; flex-direction: column; gap: 16px; }
   .confirmation p { margin: 0; }

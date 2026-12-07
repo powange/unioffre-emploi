@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Cadre, EtatService, LienRecherche, ReglagesNatifs, ServiceApi, Source } from "./types";
-import type { AFaire, AnnonceBrute, ResultatService, DocumentVue, NatureDocument, PieceJointe, Analyse, CarteSuivi, InfosApp, OffreVue, ResultatImport, StatutCandidature, StatutOffre } from "./types";
+import type { AFaire, AnnonceBrute, Bilan, Entreprise, ResultatService, DocumentVue, NatureDocument, PieceJointe, Analyse, CarteSuivi, InfosApp, OffreVue, ResultatImport, StatutCandidature, StatutOffre } from "./types";
 
 /** Vrai quand l'interface tourne dans l'appli (et non dans un simple navigateur). */
 export const dansTauri = "__TAURI_INTERNALS__" in window;
@@ -31,6 +31,7 @@ export const api = {
   ) => invoke<void>("completer_candidature", { id, postuleeLe, canal, note, entretienLe }),
   noterRelance: (id: number) => invoke<void>("noter_relance", { id }),
   aFaire: () => invoke<AFaire>("a_faire"),
+  bilan: () => invoke<Bilan>("bilan"),
   documents: () => invoke<DocumentVue[]>("documents"),
   ajouterDocument: (
     nature: NatureDocument,
@@ -50,6 +51,7 @@ export const api = {
     invoke<void>("joindre_documents", { candidatureId, documents }),
   piecesJointes: (candidatureId: number) => invoke<PieceJointe[]>("pieces_jointes", { candidatureId }),
   exporterCandidatures: () => invoke<string>("exporter_candidatures"),
+  ficheEntreprise: (nom: string) => invoke<Entreprise[]>("fiche_entreprise", { nom }),
   chercherApi: (motsCles: string, lieu: string, rayon: number) =>
     invoke<ResultatService[]>("chercher_api", { motsCles, lieu, rayon }),
   retirerDuSuivi: (id: number) => invoke<void>("retirer_du_suivi", { id }),

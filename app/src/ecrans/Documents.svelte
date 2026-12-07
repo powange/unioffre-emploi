@@ -3,6 +3,7 @@
   import { api, dansTauri, lireFichier } from "../lib/api";
   import { NATURES, type DocumentVue, type NatureDocument } from "../lib/types";
   import Modale from "./Modale.svelte";
+  import ProfilRecherche from "./ProfilRecherche.svelte";
 
   let documents = $state<DocumentVue[]>([]);
   let erreur = $state<string | null>(null);
@@ -106,6 +107,8 @@
   </p>
   {#if erreur}<p role="alert">Erreur : {erreur}</p>{/if}
   {#if message}<p role="status" class="message">{message}</p>{/if}
+
+  <ProfilRecherche />
 
   {#if dansTauri && documents.length === 0}
     <div class="carte vide">
