@@ -149,8 +149,10 @@ pub fn analyser(texte: &str, titre: &str) -> AnnonceBrute {
     let d = &mut a.details;
     d.experience = valeur(&lignes, "Expérience");
     d.qualification = valeur(&lignes, "Qualification");
-    d.duree_travail =
-        valeur(&lignes, "Durée du travail").or_else(|| valeur(&lignes, "Durée hebdomadaire"));
+    d.duree_travail = valeur(&lignes, "Durée du travail")
+        .or_else(|| valeur(&lignes, "Durée hebdomadaire"))
+        .or_else(|| valeur(&lignes, "Conditions horaires"));
+    d.employeur_secteur = valeur(&lignes, "Secteur d'activité");
     d.salaire_texte = salaire.filter(|_| a.salaire.is_none());
     if let Some(m) = valeur(&lignes, "Intitulé métier") {
         // « Développeur / Développeuse informatique (M1805) »
@@ -178,6 +180,7 @@ pub fn analyser(texte: &str, titre: &str) -> AnnonceBrute {
             .iter()
             .skip(i + 2)
             .take_while(|l| !SECTIONS.contains(&normalise(l).as_str()) && !est_pied(l))
+            .filter(|l| !normalise(l).starts_with("secteur d'activité"))
             .map(String::as_str)
             .collect();
         d.employeur_description = Some(presentation.join("\n")).filter(|p| !p.is_empty());
@@ -236,5 +239,38 @@ mod tests {
         );
         let s = a.salaire.unwrap();
         assert_eq!((s.min, s.max), (Some(40000), Some(45000)));
+    }
+
+    /// Volet de détail de 2026, rendu dans un composant (shadow DOM) : texte lu
+    /// par le script injecté.
+    const VOLET_COMPOSANT: &str = "Offre n° 9499079\n\nDéveloppeur Back-End PHP H/F\n\nMarseille 1er Arrondissement (13)Localiser avec Mappy\n\nActualisée le 05 décembre 2026\n\nPOSTE : Développeur Back-End PHP H/F\nDESCRIPTION : À propos du rôle\nVous intégrez une Feature.\n\nProfil souhaité\n\nExpérience 8 An(s)\n\nQualification Cadre\n\nCritères de l’offre\n\nIntitulé métier Développeur / Développeuse informatique (M1805)\n\nLieu de travail 13 - Marseille 1er Arrondissement\n\nContrat CDI - Contrat travail\n\nConditions horaires\n\n35H/semaine\nL'employeur\nSYNANTO\nSecteur d'activité Activités des sociétés holding\n\nSynanto est une ESN à taille humaine.";
+
+    #[test]
+    fn volet_composant() {
+        let a = analyser(VOLET_COMPOSANT, "Développeur Back-End PHP H/F");
+        assert_eq!(a.intitule, "Développeur Back-End PHP H/F");
+        assert_eq!(a.employeur_nom.as_deref(), Some("SYNANTO"));
+        assert_eq!(a.lieu.as_deref(), Some("Marseille 1er Arrondissement (13)"));
+        assert_eq!(a.contrat, Some(Contrat::Cdi));
+        let d = &a.details;
+        assert_eq!(d.numero.as_deref(), Some("9499079"));
+        assert_eq!(d.experience.as_deref(), Some("8 An(s)"));
+        assert_eq!(d.qualification.as_deref(), Some("Cadre"));
+        assert_eq!(d.duree_travail.as_deref(), Some("35H/semaine"));
+        assert_eq!(d.code_rome.as_deref(), Some("M1805"));
+        assert_eq!(
+            d.employeur_secteur.as_deref(),
+            Some("Activités des sociétés holding")
+        );
+        assert_eq!(
+            d.employeur_description.as_deref(),
+            Some("Synanto est une ESN à taille humaine.")
+        );
+        let desc = a.description.unwrap();
+        assert!(
+            desc.starts_with("POSTE : Développeur Back-End PHP H/F"),
+            "{desc}"
+        );
+        assert!(desc.ends_with("Vous intégrez une Feature."), "{desc}");
     }
 }

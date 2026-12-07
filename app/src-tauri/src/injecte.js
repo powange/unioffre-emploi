@@ -169,6 +169,26 @@
     return null;
   }
 
+  /** Volet rendu dans un composant à racine fantôme ouverte (shadow DOM), comme
+   *  le détail des offres France Travail : invisible pour querySelector et
+   *  innerText de la page, on le lit dans le composant qui affiche le numéro. */
+  function zoneOmbre() {
+    const url = offreCourante();
+    const id = url && sansBarre(url).split("/").pop();
+    if (!id || id.length < 5) return null;
+    for (const hote of document.querySelectorAll("*")) {
+      const racine = hote.shadowRoot;
+      if (!racine) continue;
+      const texte = [...racine.children]
+        .filter((c) => !/^(STYLE|SCRIPT|LINK|TEMPLATE)$/.test(c.tagName))
+        .map((c) => c.innerText || "")
+        .join("\n");
+      const titre = racine.querySelector("h1, h2, h3");
+      if (titre && texte.includes(id)) return { titre: propre(titre.innerText), texte };
+    }
+    return null;
+  }
+
   function zoneOffre() {
     const li = document.querySelector(LINKEDIN);
     if (li) return li;
@@ -186,6 +206,11 @@
   function importerPage(b) {
     const url = offreCourante();
     if (!url) return false;
+    const ombre = zoneOmbre();
+    if (ombre) {
+      envoyer({ url, titre: ombre.titre, texte: sansBoutons(ombre.texte).slice(0, TEXTE_MAX), jsonld: [], carte: false }, b || flottant);
+      return true;
+    }
     const zone = zoneOffre();
     const t = zone.querySelector("h1, h2") || titreElement();
     // Le JSON-LD n'est fiable que sur une page dédiée à l'offre (pas un volet de liste).
