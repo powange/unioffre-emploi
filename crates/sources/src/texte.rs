@@ -144,8 +144,10 @@ pub fn analyser(texte: &str, url: Option<&str>) -> AnnonceBrute {
             }
             Some(l) => {
                 a.employeur_nom = Some(l.trim().to_owned());
+                // « Marseille, Provence-Alpes-Côte d’Azur, France · il y a 3 jours · 48 personnes… »
                 a.lieu = propres
                     .get(i + 2)
+                    .map(|l| l.split(" · ").next().unwrap_or(l).trim())
                     .filter(|l| court(l))
                     .filter(|v| !v.chars().any(|c| c.is_ascii_digit()) || v.contains('('))
                     .map(|v| v.split(',').next().unwrap_or(v).trim().to_owned());
@@ -190,6 +192,16 @@ mod tests {
             a.url.as_deref(),
             Some("https://www.linkedin.com/jobs/view/4123456789/")
         );
+    }
+
+    #[test]
+    fn volet_linkedin_connecte() {
+        let t = "Développeur Back-End PHP H/F\nSynanto\nMarseille, Provence-Alpes-Côte d’Azur, France · il y a 3 jours · 48 personnes ont cliqué sur Postuler\nRéponses gérées en dehors de LinkedIn\nHybride\nTemps plein\nÀ propos de l’offre d’emploi\nSynanto est une ESN à taille humaine.";
+        let a = analyser(t, Some("https://www.linkedin.com/jobs/view/4312345678/"));
+        assert_eq!(a.intitule, "Développeur Back-End PHP H/F");
+        assert_eq!(a.employeur_nom.as_deref(), Some("Synanto"));
+        assert_eq!(a.lieu.as_deref(), Some("Marseille"));
+        assert_eq!(a.teletravail, Some(Teletravail::Hybride));
     }
 
     #[test]

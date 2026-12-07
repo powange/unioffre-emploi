@@ -140,6 +140,22 @@
       b.dataset.url = lien;
       a.insertAdjacentElement("afterend", b);
     }
+    // LinkedIn connecté : cartes sans lien d'offre, mais avec leur numéro.
+    if (location.hostname.endsWith("linkedin.com")) {
+      for (const carte of document.querySelectorAll("[data-occludable-job-id], [data-job-id]")) {
+        const id = carte.getAttribute("data-occludable-job-id") || carte.getAttribute("data-job-id");
+        if (!/^\d+$/.test(id || "") || carte.querySelector(".unioffre-bouton") || carte.parentElement.closest("[data-occludable-job-id], [data-job-id]")) continue;
+        const lien = `https://www.linkedin.com/jobs/view/${id}/`;
+        if (courante && sansBarre(lien) === sansBarre(courante)) continue;
+        const texte = sansBoutons(carte.innerText);
+        if (!texte) continue; // carte pas encore affichée (chargement différé)
+        const titre = texte.split("\n")[0];
+        const b = bouton("＋ Importer", (b) =>
+          envoyer({ url: lien, titre, texte: sansBoutons(carte.innerText).slice(0, 4000), jsonld: [], carte: true }, b));
+        b.dataset.url = lien;
+        carte.appendChild(b);
+      }
+    }
   }
 
   const LINKEDIN = ".jobs-search__job-details, .job-view-layout, .jobs-details";
@@ -197,6 +213,72 @@
     return null;
   }
 
+  const RE_APROPOS = /^(À propos de l[’']offre d[’']emploi|About the job)$/i;
+  const RE_POSTULER = /^(Postuler|Candidature simplifiée|Apply|Easy Apply)\b/i;
+  const RE_FIN_LINKEDIN = /^(Accéder aux données|À propos de l[’']entreprise|About the company|Plus d[’']offres|More jobs|Offres d[’']emploi similaires|Similar jobs|Les recherches d[’']emploi|Rechercher plus rapidement)/i;
+
+  /** Plus petit bloc qui contient a et b. */
+  function ancetreCommun(a, b) {
+    const chaine = new Set();
+    for (let x = a; x; x = x.parentElement) chaine.add(x);
+    for (let y = b; y; y = y.parentElement) if (chaine.has(y)) return y;
+    return null;
+  }
+
+  /** Volet de détail LinkedIn, repéré par son contenu (les classes changent
+   *  sans prévenir) : le bloc qui contient à la fois le bouton « Postuler » et
+   *  la rubrique « À propos de l'offre d'emploi ». */
+  function voletLinkedIn() {
+    if (!location.hostname.endsWith("linkedin.com")) return null;
+    let apropos = null;
+    const marcheur = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = marcheur.nextNode(); n; n = marcheur.nextNode()) {
+      if (RE_APROPOS.test(n.nodeValue.trim())) {
+        apropos = n.parentElement;
+        break;
+      }
+    }
+    const postuler = [...document.querySelectorAll("button, a[href]")]
+      .filter((b) => !b.classList.contains("unioffre-bouton") && RE_POSTULER.test(propre(b.innerText)) && b.getClientRects().length)
+      .find((b) => !b.closest("li"));
+    const volet = apropos && postuler ? ancetreCommun(apropos, postuler) : null;
+    if (volet && volet !== document.body && volet !== document.documentElement) return { volet, postuler };
+    const ancien = document.querySelector(LINKEDIN);
+    return ancien ? { volet: ancien, postuler } : null;
+  }
+
+  /** Titre du volet : le plus grand texte situé avant le bouton « Postuler ». */
+  function titreVolet(volet, postuler) {
+    let meilleur = null;
+    let taille = 0;
+    for (const el of volet.querySelectorAll("h1, h2, h3, a, span, div, p, strong")) {
+      if (postuler && el.compareDocumentPosition(postuler) & Node.DOCUMENT_POSITION_PRECEDING) break;
+      const direct = [...el.childNodes].filter((c) => c.nodeType === Node.TEXT_NODE).map((c) => c.nodeValue).join(" ").trim();
+      if (direct.length < 4 || direct.length > 200) continue;
+      const t = parseFloat(getComputedStyle(el).fontSize) || 0;
+      if (t > taille) {
+        taille = t;
+        meilleur = propre(el.innerText);
+      }
+    }
+    return meilleur;
+  }
+
+  /** Texte utile du volet LinkedIn : l'en-tête de l'offre (avant « Postuler »)
+   *  et la rubrique « À propos de l'offre d'emploi », sans les encarts
+   *  (profil, Premium, personnes à contacter, offres similaires). */
+  function texteLinkedIn(volet, titre) {
+    const lignes = sansBoutons(volet.innerText).split("\n").map((l) => l.trim()).filter(Boolean);
+    const iPostuler = lignes.findIndex((l) => /^(Postuler|Candidature simplifiée|Apply|Easy Apply)/i.test(l));
+    const iApropos = lignes.findIndex((l) => RE_APROPOS.test(l));
+    const entete = lignes.slice(0, iPostuler > 0 ? iPostuler : Math.min(8, lignes.length)).filter((l) => l !== titre);
+    let corps = iApropos >= 0 ? lignes.slice(iApropos) : lignes.slice(Math.max(iPostuler, 0));
+    const iFin = corps.findIndex((l, i) => i > 0 && RE_FIN_LINKEDIN.test(l));
+    if (iFin > 0) corps = corps.slice(0, iFin);
+    corps = corps.filter((l) => !/^(…\s*)?(plus|voir plus|afficher plus|see more|…)$/i.test(l));
+    return [titre, ...entete, ...corps].filter(Boolean).join("\n");
+  }
+
   function zoneOffre() {
     const li = document.querySelector(LINKEDIN);
     if (li) return li;
@@ -217,6 +299,12 @@
     const ombre = zoneOmbre();
     if (ombre) {
       envoyer({ url, titre: ombre.titre, texte: sansBoutons(ombre.texte).slice(0, TEXTE_MAX), jsonld: [], carte: false }, b || flottant);
+      return true;
+    }
+    const linkedin = voletLinkedIn();
+    if (linkedin) {
+      const titre = titreVolet(linkedin.volet, linkedin.postuler) || propre(document.title).split("|")[0].trim();
+      envoyer({ url, titre, texte: texteLinkedIn(linkedin.volet, titre).slice(0, TEXTE_MAX), jsonld: [], carte: false }, b || flottant);
       return true;
     }
     const zone = zoneOffre();
