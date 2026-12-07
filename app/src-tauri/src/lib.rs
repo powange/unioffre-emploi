@@ -1,6 +1,7 @@
 //! Coquille Tauri d'Unioffre Emploi : assemble les crates métier et expose
 //! des commandes à l'interface.
 
+mod api_offres;
 mod cles;
 mod commandes;
 mod documents;
@@ -122,6 +123,7 @@ pub fn run() {
             documents::joindre_documents,
             documents::pieces_jointes,
             documents::exporter_candidatures,
+            api_offres::chercher_api,
             commandes::sauvegarder_base,
             commandes::lire_reglages,
             commandes::ecrire_reglages,

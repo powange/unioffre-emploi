@@ -81,7 +81,7 @@
         onAller={(e) => aller(e)}
       />
     {:else if ecran === "recherche"}
-      <Recherche onChange={rafraichirInfos} {ficheId} />
+      <Recherche onChange={rafraichirInfos} {ficheId} onOuvrirReglages={() => aller("reglages")} />
     {:else if ecran === "suivi"}
       <Suivi onChange={rafraichirInfos} {carteId} />
     {:else if ecran === "documents"}

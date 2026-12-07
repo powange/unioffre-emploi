@@ -8,6 +8,7 @@
 pub mod affichee;
 pub mod affichee_ft;
 pub mod affichee_wttj;
+pub mod api;
 pub mod icones;
 pub mod jobposting;
 pub mod metadonnees;

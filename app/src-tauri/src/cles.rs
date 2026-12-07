@@ -48,7 +48,7 @@ fn entree(service: ServiceApi, champ: &str) -> Result<keyring::Entry, String> {
         .map_err(|e| format!("gestionnaire d'identifiants indisponible : {e}"))
 }
 
-fn lire(service: ServiceApi, champ: &str) -> Result<Option<String>, String> {
+pub(crate) fn lire(service: ServiceApi, champ: &str) -> Result<Option<String>, String> {
     match entree(service, champ)?.get_password() {
         Ok(v) => Ok(Some(v)),
         Err(keyring::Error::NoEntry) => Ok(None),
@@ -166,7 +166,7 @@ pub async fn enregistrer_cle(
         .map_err(|err| format!("enregistrement impossible : {err}"))
 }
 
-fn exiger(service: ServiceApi, champ: &str) -> Result<String, String> {
+pub(crate) fn exiger(service: ServiceApi, champ: &str) -> Result<String, String> {
     lire(service, champ)?.ok_or_else(|| {
         let libelle = service
             .champs()
@@ -177,7 +177,7 @@ fn exiger(service: ServiceApi, champ: &str) -> Result<String, String> {
     })
 }
 
-fn client() -> Result<reqwest::Client, String> {
+pub(crate) fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(concat!("UnioffreEmploi/", env!("CARGO_PKG_VERSION")))
         .timeout(std::time::Duration::from_secs(20))
@@ -185,7 +185,7 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-async fn json(r: reqwest::Response) -> Result<serde_json::Value, String> {
+pub(crate) async fn json(r: reqwest::Response) -> Result<serde_json::Value, String> {
     let statut = r.status();
     let corps = r.text().await.map_err(|e| e.to_string())?;
     if !statut.is_success() {

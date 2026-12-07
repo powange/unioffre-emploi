@@ -3,6 +3,24 @@
   import { navigateur } from "../lib/navigateur.svelte";
   import { SOURCES, type Source } from "../lib/types";
   import LogoPlateforme from "./LogoPlateforme.svelte";
+  import ResultatsApi from "./ResultatsApi.svelte";
+  import type { ResultatService } from "../lib/types";
+
+  let { onOuvrirReglages }: { onOuvrirReglages?: () => void } = $props();
+
+  let resultatsApi = $state<ResultatService[] | null>(null);
+  let chercheApi = $state(false);
+  async function chercherApi() {
+    erreur = null;
+    chercheApi = true;
+    try {
+      resultatsApi = await api.chercherApi(mots, lieu, rayon);
+    } catch (e) {
+      erreur = String(e);
+    } finally {
+      chercheApi = false;
+    }
+  }
 
   const CLE = "recherche.derniere";
   const derniere = JSON.parse(localStorage.getItem(CLE) ?? "{}") as { mots?: string; lieu?: string; rayon?: number };
@@ -48,6 +66,12 @@
     >
   </div>
   <div class="plateformes">
+    <button
+      class="bouton plateforme"
+      disabled={!mots.trim() || chercheApi}
+      title="Interroge France Travail, Adzuna et Jooble avec vos clés d'API et affiche les offres ici"
+      onclick={chercherApi}
+    >{chercheApi ? "Recherche…" : "Chercher dans l'appli"}</button>
     {#each PLATEFORMES as source (source)}
       <button
         class="bouton secondaire plateforme"
@@ -61,7 +85,8 @@
     {/each}
   </div>
   <p class="doux">
-    Choisissez une plateforme : ses résultats s'affichent à droite, où vous naviguez comme d'habitude. Chaque offre y
+    « Chercher dans l'appli » liste ici les offres des API (France Travail, Adzuna, Jooble) pour lesquelles vous avez
+    une clé. Ou choisissez une plateforme : ses résultats s'affichent à droite, où vous naviguez comme d'habitude. Chaque offre y
     porte un bouton « ＋ Importer » qui l'ajoute à vos offres en un clic.
   </p>
   {#if navigateur.ouvert && navigateur.source === "wttj"}
@@ -71,6 +96,7 @@
     </p>
   {/if}
   {#if erreur}<p role="alert">Erreur : {erreur}</p>{/if}
+  {#if resultatsApi}<ResultatsApi resultats={resultatsApi} {onOuvrirReglages} />{/if}
 </section>
 
 <style>
