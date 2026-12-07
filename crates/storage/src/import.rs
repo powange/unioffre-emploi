@@ -346,6 +346,10 @@ impl Db {
     /// « Ce ne sont pas les mêmes offres » : la ressemblance n'est plus proposée.
     pub fn ignorer_semblable(&self, offre_id: Id, semblable_id: Id) -> Resultat<()> {
         self.conn.execute(
+            "INSERT OR IGNORE INTO offres_distinctes (offre_a, offre_b) VALUES (?1, ?2)",
+            params![offre_id.min(semblable_id), offre_id.max(semblable_id)],
+        )?;
+        self.conn.execute(
             "DELETE FROM offres_semblables WHERE (offre_id = ?1 AND semblable_id = ?2) \
              OR (offre_id = ?2 AND semblable_id = ?1)",
             params![offre_id, semblable_id],

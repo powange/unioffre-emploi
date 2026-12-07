@@ -109,6 +109,24 @@
     }
   }
 
+  /** Résultat de la dernière recherche de doublons. */
+  let doublons = $state<string | null>(null);
+  let chercheDoublons = $state(false);
+
+  /** Repasse toutes les offres au rapprochement : les ressemblances s'affichent sur les cartes. */
+  async function chercherDoublons() {
+    chercheDoublons = true;
+    try {
+      const n = await api.chercherDoublons();
+      doublons = n === 0 ? "Aucun nouveau doublon trouvé." : `${n} offre${n > 1 ? "s semblent" : " semble"} en double : voir les cartes signalées.`;
+      await charger();
+    } catch (e) {
+      erreur = String(e);
+    } finally {
+      chercheDoublons = false;
+    }
+  }
+
   /** Même offre sur deux plateformes : `absorbee` rejoint `gardee` (ses annonces, ses liens). */
   async function fusionner(gardee: number, absorbee: number) {
     try {
@@ -349,6 +367,12 @@
     <div class="compte">
       {visibles.length === offres.length ? `${offres.length} offre${offres.length > 1 ? "s" : ""}` : `${visibles.length} offre${visibles.length > 1 ? "s" : ""} sur ${offres.length}`}
       {#if filtres.actifs}<button class="lien-mini" onclick={() => filtres.reinitialiser()}>Retirer les filtres</button>{/if}
+      <button
+        class="lien-mini"
+        disabled={chercheDoublons}
+        title="Comparer toutes mes offres pour repérer la même offre importée deux fois"
+        onclick={chercherDoublons}>{chercheDoublons ? "Recherche…" : "Chercher les doublons"}</button>
+      {#if doublons}<span role="status">{doublons}</span>{/if}
       <div class="vues" role="radiogroup" aria-label="Affichage">
         <button
           class="bouton secondaire"

@@ -17,6 +17,7 @@ export const api = {
   supprimer: (id: number) => invoke<void>("supprimer_offre", { id }),
   fusionnerOffres: (gardee: number, absorbee: number) => invoke<void>("fusionner_offres", { gardee, absorbee }),
   ignorerSemblable: (offreId: number, semblableId: number) => invoke<void>("ignorer_semblable", { offreId, semblableId }),
+  chercherDoublons: () => invoke<number>("chercher_doublons"),
   separerAnnonce: (annonceId: number) => invoke<number>("separer_annonce", { annonceId }),
   cartesSuivi: () => invoke<CarteSuivi[]>("cartes_suivi"),
   suivreOffre: (offreId: number) => invoke<number>("suivre_offre", { offreId }),

@@ -186,9 +186,128 @@ impl Db {
     }
 }
 
+impl Db {
+    /// Repasse toutes les offres enregistrées au rapprochement (offres
+    /// importées en double avant le suivi multi-plateformes, par exemple) :
+    /// chaque paire qui se ressemble est proposée à la fusion, jamais fusionnée
+    /// d'office. Les paires déjà proposées ou déclarées différentes sont
+    /// ignorées. Renvoie le nombre de nouvelles propositions.
+    pub fn chercher_doublons(&mut self) -> Resultat<usize> {
+        let offres = {
+            let mut stmt = self.conn.prepare(
+                "SELECT o.id, e.nom FROM offres o LEFT JOIN employeurs e ON e.id = o.employeur_id \
+                 ORDER BY o.creee_le, o.id LIMIT ?1",
+            )?;
+            stmt.query_map([CANDIDATS_MAX as i64], |r| {
+                Ok((r.get::<_, Id>(0)?, r.get::<_, Option<String>>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?
+        };
+        let mut lues = Vec::with_capacity(offres.len());
+        for (id, employeur) in offres {
+            if let Some(o) = self.offre(id)? {
+                let sources: HashSet<Source> = self
+                    .sources_offre(id)?
+                    .into_iter()
+                    .map(|s| s.source)
+                    .collect();
+                lues.push((o, employeur, sources));
+            }
+        }
+        let deja: HashSet<(Id, Id)> = {
+            let mut stmt = self.conn.prepare(
+                "SELECT min(offre_id, semblable_id), max(offre_id, semblable_id) FROM offres_semblables \
+                 UNION SELECT offre_a, offre_b FROM offres_distinctes",
+            )?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<Result<_, _>>()?
+        };
+        let tx = self.conn.transaction()?;
+        let mut nouvelles = 0;
+        for (i, (recente, employeur_r, sources_r)) in lues.iter().enumerate() {
+            // L'offre la plus récente est comparée aux plus anciennes.
+            let comme_annonce = AnnonceBrute {
+                intitule: recente.intitule.clone(),
+                employeur_nom: employeur_r.clone(),
+                lieu: recente.lieu.clone(),
+                contrat: recente.contrat,
+                salaire: recente.salaire,
+                description: recente.description.clone(),
+                ..Default::default()
+            };
+            let mut meilleure: Option<(f64, Id)> = None;
+            for (ancienne, employeur_a, sources_a) in &lues[..i] {
+                let paire = (ancienne.id.min(recente.id), ancienne.id.max(recente.id));
+                // Même plateforme des deux côtés : deux annonces distinctes de ce site.
+                if deja.contains(&paire)
+                    || sources_r
+                        .iter()
+                        .any(|s| *s != Source::Manuelle && sources_a.contains(s))
+                {
+                    continue;
+                }
+                if let Some((_, score)) = comparer(&comme_annonce, ancienne, employeur_a.as_deref())
+                    && meilleure.is_none_or(|(s, _)| score > s)
+                {
+                    meilleure = Some((score, ancienne.id));
+                }
+            }
+            if let Some((score, ancienne)) = meilleure {
+                nouvelles += tx.execute(
+                    "INSERT OR IGNORE INTO offres_semblables (offre_id, semblable_id, score) VALUES (?1, ?2, ?3)",
+                    params![recente.id, ancienne, score],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(nouvelles)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn doublons_anciens() {
+        let mut db = Db::en_memoire().unwrap();
+        let base = |source, id: &str, intitule: &str| AnnonceBrute {
+            source: Some(source),
+            id_source: Some(id.into()),
+            intitule: intitule.into(),
+            employeur_nom: Some("Synanto".into()),
+            lieu: Some("Marseille".into()),
+            ..Default::default()
+        };
+        // Deux offres créées sans rapprochement (comme avant la v0.11).
+        let a = db.creer_offre(&crate::NouvelleOffre {
+            intitule: "Développeur PHP H/F".into(),
+            employeur_id: Some(db.employeur_par_nom("Synanto", None).unwrap()),
+            lieu: Some("Marseille 1er (13)".into()),
+            ..Default::default()
+        });
+        let a = a.unwrap();
+        let b = db
+            .importer_annonce(&base(Source::LinkedIn, "1", "Comptable"))
+            .unwrap()
+            .offre_id;
+        let c = db
+            .creer_offre(&crate::NouvelleOffre {
+                intitule: "Développeur PHP (F/H)".into(),
+                employeur_id: Some(db.employeur_par_nom("SYNANTO", None).unwrap()),
+                lieu: Some("13 - Marseille".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(db.chercher_doublons().unwrap(), 1);
+        let vue = db.offre_vue(c).unwrap().unwrap();
+        assert_eq!(vue.semblables[0].id, a);
+        assert!(db.offre_vue(b).unwrap().unwrap().semblables.is_empty());
+        // Relancée : rien de nouveau ; refusée : plus jamais proposée.
+        assert_eq!(db.chercher_doublons().unwrap(), 0);
+        db.ignorer_semblable(c, a).unwrap();
+        assert_eq!(db.chercher_doublons().unwrap(), 0);
+    }
 
     #[test]
     fn villes() {
