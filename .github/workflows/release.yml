@@ -98,6 +98,6 @@ jobs:
             L'appli installée se met à jour toute seule. Pour une première installation, téléchargez le fichier -setup.exe ci-dessous.
           releaseDraft: false
           prerelease: ${{ contains(needs.version.outputs.tag, '-') }}
-          generateReleaseNotes: true
+          generateReleaseNotes: false
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true

@@ -13,10 +13,11 @@
   import type { AnnonceBrute } from "../lib/types";
   import RechercheFederee from "./RechercheFederee.svelte";
   import BadgeScore from "./BadgeScore.svelte";
+  import BarreFiltres from "./BarreFiltres.svelte";
   import LogoPlateforme from "./LogoPlateforme.svelte";
   import PanneauNavigateur from "./PanneauNavigateur.svelte";
   import { navigateur } from "../lib/navigateur.svelte";
-  import { PERIODES, TRIS, appliquer, filtres } from "../lib/filtres.svelte";
+  import { appliquer, filtres } from "../lib/filtres.svelte";
 
   /** `ficheId` : offre à ouvrir à l'arrivée sur l'écran (depuis « Aujourd'hui »). */
   let {
@@ -336,43 +337,7 @@
   </label>
 
   {#if dansTauri && offres.length}
-    <div class="filtres" role="group" aria-label="Filtres">
-      <label class="champ mini">Statut
-        <select bind:value={filtres.valeur.statut} onchange={() => filtres.enregistrer()}>
-          <option value="toutes">Tous</option>
-          <option value="en_cours">En cours (hors refusées et archivées)</option>
-          {#each Object.entries(STATUTS) as [code, st] (code)}<option value={code}>{st.libelle}</option>{/each}
-        </select>
-      </label>
-      <label class="champ mini">Plateforme
-        <select bind:value={filtres.valeur.source} onchange={() => filtres.enregistrer()}>
-          <option value="toutes">Toutes</option>
-          {#each plateformesConnues as src (src)}<option value={src}>{SOURCES[src]}</option>{/each}
-        </select>
-      </label>
-      <label class="champ mini">Contrat
-        <select bind:value={filtres.valeur.contrat} onchange={() => filtres.enregistrer()}>
-          <option value="tous">Tous</option>
-          {#each Object.entries(CONTRATS) as [code, lib] (code)}<option value={code}>{lib}</option>{/each}
-        </select>
-      </label>
-      <label class="champ mini">Télétravail
-        <select bind:value={filtres.valeur.teletravail} onchange={() => filtres.enregistrer()}>
-          <option value="tous">Tous</option>
-          {#each Object.entries(TELETRAVAIL) as [code, lib] (code)}<option value={code}>{lib}</option>{/each}
-        </select>
-      </label>
-      <label class="champ mini">Date
-        <select bind:value={filtres.valeur.periode} onchange={() => filtres.enregistrer()}>
-          {#each Object.entries(PERIODES) as [code, lib] (code)}<option value={code}>{lib}</option>{/each}
-        </select>
-      </label>
-      <label class="champ mini">Trier par
-        <select bind:value={filtres.valeur.tri} onchange={() => filtres.enregistrer()}>
-          {#each Object.entries(TRIS) as [code, lib] (code)}<option value={code}>{lib}</option>{/each}
-        </select>
-      </label>
-    </div>
+    <BarreFiltres plateformes={plateformesConnues} />
     <div class="compte">
       {visibles.length === offres.length ? `${offres.length} offre${offres.length > 1 ? "s" : ""}` : `${visibles.length} offre${visibles.length > 1 ? "s" : ""} sur ${offres.length}`}
       {#if filtres.actifs}<button class="lien-mini" onclick={() => filtres.reinitialiser()}>Retirer les filtres</button>{/if}
@@ -565,9 +530,6 @@
   .suivie { background: var(--violet-fond); color: var(--violet-texte); }
   .icone-supprimer { padding: 0 10px; }
   .icone-supprimer:hover { color: var(--danger-texte); background: var(--danger-fond); }
-  .filtres { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
-  .mini { font-size: 12px; gap: 4px; }
-  .mini select { height: 34px; font-size: 13px; padding: 0 8px; }
   .vues { display: flex; margin-left: auto; }
   .vues .bouton { height: 34px; padding: 0 12px; font-size: 13px; border-radius: 0; }
   .vues .bouton:first-child { border-radius: 8px 0 0 8px; }
