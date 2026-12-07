@@ -4,7 +4,7 @@
   import { INTERVALLES, maj } from "../lib/maj.svelte";
   import { api, dansTauri } from "../lib/api";
   import { theme, type ChoixTheme } from "../lib/theme.svelte";
-  import type { InfosApp } from "../lib/types";
+  import type { InfosApp, ReglagesNatifs } from "../lib/types";
 
   let { infos }: { infos: InfosApp | null } = $props();
 
@@ -15,14 +15,16 @@
   ];
 
   let lancementAuto = $state(false);
-  let demarrerReduit = $state(false);
+  let natifs = $state<ReglagesNatifs>({ demarrer_reduit: false, rester_connecte: true });
   let erreurDemarrage = $state<string | null>(null);
+  let erreurNavigation = $state<string | null>(null);
+  let effacement = $state<"" | "en_cours" | "fait">("");
 
   onMount(async () => {
     if (!dansTauri) return;
     try {
       lancementAuto = await isEnabled();
-      demarrerReduit = (await api.lireReglages()).demarrer_reduit;
+      natifs = await api.lireReglages();
     } catch (e) {
       erreurDemarrage = String(e);
     }
@@ -39,13 +41,27 @@
     }
   }
 
-  async function changerDemarrerReduit(actif: boolean) {
-    erreurDemarrage = null;
+  /** Enregistre un réglage natif ; renvoie l'erreur éventuelle. */
+  async function changerNatif(modif: Partial<ReglagesNatifs>): Promise<string | null> {
+    const nouveaux = { ...natifs, ...modif };
     try {
-      await api.ecrireReglages({ demarrer_reduit: actif });
-      demarrerReduit = actif;
+      await api.ecrireReglages(nouveaux);
+      natifs = nouveaux;
+      return null;
     } catch (e) {
-      erreurDemarrage = String(e);
+      return String(e);
+    }
+  }
+
+  async function effacerNavigation() {
+    erreurNavigation = null;
+    effacement = "en_cours";
+    try {
+      await api.effacerDonneesNavigation();
+      effacement = "fait";
+    } catch (e) {
+      erreurNavigation = String(e);
+      effacement = "";
     }
   }
 </script>
@@ -72,7 +88,7 @@
       Lancer Unioffre Emploi à l'ouverture de ma session Windows
     </label>
     <label class="option" class:inactif={!lancementAuto}>
-      <input type="checkbox" disabled={!dansTauri || !lancementAuto} checked={demarrerReduit} onchange={(e) => changerDemarrerReduit(e.currentTarget.checked)} />
+      <input type="checkbox" disabled={!dansTauri || !lancementAuto} checked={natifs.demarrer_reduit} onchange={async (e) => (erreurDemarrage = await changerNatif({ demarrer_reduit: e.currentTarget.checked }))} />
       Dans ce cas, démarrer réduit dans la zone de notification (près de l'horloge)
     </label>
     <p class="doux">Un clic sur l'icône de la zone de notification ouvre la fenêtre ; son menu permet aussi de quitter.</p>
@@ -120,6 +136,25 @@
         <button class="bouton" onclick={() => maj.installer()}>Installer maintenant</button>
       {/if}
     </div>
+  </section>
+
+  <section class="carte bloc">
+    <h2>Navigation sur les plateformes</h2>
+    <label class="option">
+      <input type="checkbox" disabled={!dansTauri} checked={natifs.rester_connecte} onchange={async (e) => (erreurNavigation = await changerNatif({ rester_connecte: e.currentTarget.checked }))} />
+      Rester connecté aux plateformes (France Travail, LinkedIn…) d'un lancement à l'autre
+    </label>
+    <p class="doux">
+      Le panneau de recherche garde ses cookies sur ce PC. Certaines plateformes ferment quand même la session au bout d'un
+      certain temps : il suffit alors de se reconnecter.
+    </p>
+    <div class="actions">
+      <button class="bouton secondaire" disabled={!dansTauri || effacement === "en_cours"} onclick={effacerNavigation}>
+        Effacer les données de navigation
+      </button>
+    </div>
+    {#if effacement === "fait"}<p role="status">Cookies et connexions effacés : vous êtes déconnecté de toutes les plateformes.</p>{/if}
+    {#if erreurNavigation}<p role="alert">Erreur : {erreurNavigation}</p>{/if}
   </section>
 
   <section class="carte bloc">

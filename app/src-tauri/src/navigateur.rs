@@ -7,14 +7,22 @@
 //! s'appliquent qu'à ses propres pages (aucune n'est ouverte aux URL
 //! distantes). On ne lit que son adresse.
 
+use crate::reglages::Reglages;
 use serde::{Deserialize, Serialize};
-use tauri::webview::WebviewBuilder;
+use tauri::webview::{Cookie, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl};
 use unioffre_sources::plateformes::{LienRecherche, est_page_offre, liens_recherche};
 
 const LABEL: &str = "navigateur";
 const FENETRE: &str = "main";
 pub const EVENEMENT: &str = "navigateur-url";
+
+/// Profil WebView2 propre au panneau : ses cookies et données de sites sont
+/// conservés d'un lancement à l'autre, à part de ceux de l'interface.
+const PROFIL: [u8; 16] = *b"unioffre-panneau";
+
+/// Durée de vie donnée aux cookies de session pour rester connecté.
+const DUREE_CONNEXION: time::Duration = time::Duration::days(30);
 
 #[derive(Clone, Serialize)]
 struct PageAffichee {
@@ -66,7 +74,7 @@ pub async fn ouvrir_navigateur(app: AppHandle, url: String, cadre: Cadre) -> Res
         .ok_or("fenêtre principale introuvable")?;
     fenetre
         .add_child(
-            WebviewBuilder::new(LABEL, WebviewUrl::External(cible)),
+            WebviewBuilder::new(LABEL, WebviewUrl::External(cible)).profile_identifier(PROFIL),
             LogicalPosition::new(cadre.x, cadre.y),
             LogicalSize::new(cadre.largeur.max(1.0), cadre.hauteur.max(1.0)),
         )
@@ -94,13 +102,76 @@ pub async fn masquer_navigateur(app: AppHandle) -> Result<(), String> {
     }
 }
 
-/// Ferme le panneau.
+/// Ferme le panneau (les connexions sont gardées au préalable).
 #[tauri::command]
 pub async fn fermer_navigateur(app: AppHandle) -> Result<(), String> {
     match panneau(&app) {
-        Some(w) => w.close().map_err(|e| e.to_string()),
+        Some(w) => {
+            garder_connexions(&app, &w);
+            w.close().map_err(|e| e.to_string())
+        }
         None => Ok(()),
     }
+}
+
+/// Efface cookies, connexions et données de sites du panneau.
+#[tauri::command]
+pub async fn effacer_donnees_navigation(app: AppHandle) -> Result<(), String> {
+    if let Some(w) = panneau(&app) {
+        return w.clear_all_browsing_data().map_err(|e| e.to_string());
+    }
+    effacer_profil(&app).await
+}
+
+#[cfg(any(windows, target_vendor = "apple"))]
+async fn effacer_profil(app: &AppHandle) -> Result<(), String> {
+    match app.remove_profile(PROFIL).await {
+        Ok(()) => Ok(()),
+        // Profil jamais créé : rien à effacer.
+        Err(e)
+            if !app
+                .fetch_profile_identifiers()
+                .await
+                .is_ok_and(|p| p.contains(&PROFIL)) =>
+        {
+            log::debug!("profil du panneau absent : {e}");
+            Ok(())
+        }
+        Err(e) => Err(format!(
+            "effacement impossible pour l'instant, réessayez : {e}"
+        )),
+    }
+}
+
+#[cfg(not(any(windows, target_vendor = "apple")))]
+async fn effacer_profil(_app: &AppHandle) -> Result<(), String> {
+    Err("ouvrez d'abord une plateforme dans le panneau, puis réessayez".into())
+}
+
+/// Rend durables les cookies « de session » du panneau, que WebView2 oublie
+/// à la fermeture de l'appli : c'est ce qui déconnecte des plateformes qui
+/// n'utilisent que ce type de cookie. Ils restent gérés (et chiffrés) par
+/// WebView2 ; on ne les copie nulle part.
+fn garder_connexions(app: &AppHandle, w: &Webview) {
+    let Some(dossier) = app
+        .try_state::<crate::Etat>()
+        .map(|e| e.dossier_donnees.clone())
+    else {
+        return;
+    };
+    if !Reglages::lire(&dossier).rester_connecte {
+        return;
+    }
+    let Ok(cookies) = w.cookies() else { return };
+    for c in cookies.into_iter().filter(est_de_session) {
+        let mut durable = c.clone();
+        durable.set_max_age(DUREE_CONNEXION);
+        let _ = w.set_cookie(durable);
+    }
+}
+
+fn est_de_session(c: &Cookie<'_>) -> bool {
+    c.expires().is_none_or(|e| e.is_session())
 }
 
 /// Revient à la page précédente du panneau.
@@ -118,12 +189,19 @@ pub async fn precedent_navigateur(app: AppHandle) -> Result<(), String> {
 fn suivre_adresse(app: AppHandle) {
     std::thread::spawn(move || {
         let mut derniere = String::new();
+        let mut tour: u32 = 0;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(700));
             let Some(w) = panneau(&app) else {
                 let _ = app.emit(EVENEMENT, None::<PageAffichee>);
                 break;
             };
+            // Toutes les ~10 s (thread à part : lire les cookies depuis une
+            // commande synchrone bloquerait WebView2).
+            tour = tour.wrapping_add(1);
+            if tour % 15 == 0 {
+                garder_connexions(&app, &w);
+            }
             let Ok(url) = w.url() else { continue };
             let url = url.to_string();
             if url != derniere {
