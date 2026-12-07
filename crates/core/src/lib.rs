@@ -68,6 +68,27 @@ pub struct Employeur {
     pub note: Option<String>,
 }
 
+/// Annonce extraite d'une source (page, e-mail, API), avant rapprochement
+/// avec une offre. Sert aussi d'aperçu modifiable dans l'interface.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AnnonceBrute {
+    pub source: Option<Source>,
+    pub id_source: Option<String>,
+    pub url: Option<String>,
+    pub url_candidature: Option<String>,
+    pub reference: Option<String>,
+    pub intitule: String,
+    pub employeur_nom: Option<String>,
+    pub employeur_site: Option<String>,
+    pub lieu: Option<String>,
+    pub code_postal: Option<String>,
+    pub contrat: Option<Contrat>,
+    pub teletravail: Option<Teletravail>,
+    pub salaire: Option<Salaire>,
+    pub description: Option<String>,
+    pub publiee_le: Option<NaiveDate>,
+}
+
 /// Fourchette de salaire annuel brut, en euros.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Salaire {

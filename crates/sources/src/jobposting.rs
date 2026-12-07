@@ -4,6 +4,7 @@
 //! façon la plus fiable de lire une offre importée par URL.
 
 use crate::{AnnonceBrute, source_depuis_url};
+
 use chrono::NaiveDate;
 use scraper::{Html, Selector};
 use serde_json::Value;
@@ -120,7 +121,13 @@ fn date(v: Option<&Value>) -> Option<NaiveDate> {
 
 /// Supprime les balises HTML d'une description, en gardant les sauts de ligne.
 pub fn html_vers_texte(html: &str) -> String {
-    let fragment = Html::parse_fragment(&html.replace("<br", "\n<br").replace("</p>", "</p>\n"));
+    let mut balise = html.replace("<br", "\n<br");
+    for fin in [
+        "</p>", "</li>", "</h1>", "</h2>", "</h3>", "</h4>", "</div>",
+    ] {
+        balise = balise.replace(fin, &format!("{fin}\n"));
+    }
+    let fragment = Html::parse_fragment(&balise);
     let brut: String = fragment.root_element().text().collect();
     brut.lines()
         .map(str::trim)
@@ -143,17 +150,24 @@ fn convertir(jp: &Value, url: Option<&str>) -> AnnonceBrute {
         .and_then(|l| l.get("address"));
     let ville = lieu.and_then(|a| texte(a.get("addressLocality")));
     let code_postal = lieu.and_then(|a| texte(a.get("postalCode")));
+    // TELECOMMUTE avec une adresse physique : télétravail partiel.
     let teletravail = match texte(jp.get("jobLocationType")).as_deref() {
+        Some("TELECOMMUTE") if ville.is_some() => Some(Teletravail::Hybride),
         Some("TELECOMMUTE") => Some(Teletravail::Total),
         _ => None,
+    };
+    let description = match (
+        texte(jp.get("description")).map(|d| html_vers_texte(&d)),
+        texte(jp.get("qualifications")).map(|q| html_vers_texte(&q)),
+    ) {
+        (Some(d), Some(q)) if !d.contains(&q) => Some(format!("{d}\n\nProfil recherché\n{q}")),
+        (d, q) => d.or(q),
     };
     AnnonceBrute {
         source: url.map(source_depuis_url),
         id_source: identifiant(jp.get("identifier")),
         url: url.map(str::to_owned).or_else(|| texte(jp.get("url"))),
-        url_candidature: (jp.get("directApply") == Some(&Value::Bool(true)))
-            .then(|| texte(jp.get("url")))
-            .flatten(),
+        url_candidature: None,
         reference: identifiant(jp.get("identifier")),
         intitule: texte(jp.get("title")).unwrap_or_default(),
         employeur_nom: org.and_then(|o| texte(Some(o))),
@@ -167,7 +181,7 @@ fn convertir(jp: &Value, url: Option<&str>) -> AnnonceBrute {
         contrat: contrat(jp.get("employmentType")),
         teletravail,
         salaire: salaire(jp.get("baseSalary")),
-        description: texte(jp.get("description")).map(|d| html_vers_texte(&d)),
+        description,
         publiee_le: date(jp.get("datePosted")),
     }
 }
@@ -212,6 +226,48 @@ mod tests {
         assert_eq!(a.intitule, "Comptable");
         assert_eq!(a.contrat, Some(Contrat::Cdd));
         assert_eq!(a.salaire.unwrap().min, Some(30_000));
+    }
+
+    #[test]
+    fn forme_hellowork_hybride_et_profil() {
+        let html = r#"<script type="application/ld+json">{"@context":"https://schema.org","@type":"JobPosting",
+          "title":"Développeur H/F","description":"<h2>Les missions du poste</h2><p>Concevoir des API.</p>",
+          "qualifications":"<p>Bac +5 en informatique.</p>","employmentType":"FULL_TIME",
+          "hiringOrganization":{"@type":"Organization","name":"Isagri"},
+          "identifier":{"@type":"PropertyValue","name":"Isagri","value":"dcq5tuw7u1"},
+          "jobLocation":{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Vendôme","postalCode":"41100"}},
+          "jobLocationType":"TELECOMMUTE","directApply":true,"datePosted":"2026-12-06T00:06:37Z",
+          "url":"https://www.hellowork.com/fr-fr/emplois/84082501.html"}</script>"#;
+        let a = extraire(
+            html,
+            Some("https://www.hellowork.com/fr-fr/emplois/84082501.html"),
+        )
+        .unwrap();
+        assert_eq!(a.source, Some(Source::HelloWork));
+        assert_eq!(a.teletravail, Some(Teletravail::Hybride));
+        assert_eq!(a.lieu.as_deref(), Some("Vendôme (41)"));
+        assert_eq!(a.url_candidature, None);
+        let d = a.description.unwrap();
+        assert!(
+            d.starts_with("Les missions du poste\nConcevoir des API."),
+            "{d:?}"
+        );
+        assert!(
+            d.ends_with("Profil recherché\nBac +5 en informatique."),
+            "{d:?}"
+        );
+    }
+
+    #[test]
+    fn forme_wttj_lieu_en_liste_et_entites() {
+        let html = r#"<script type="application/ld+json">{"@context":"https://schema.org","@type":"JobPosting",
+          "title":"Customer Engineering Team Manager (x/f/m)","description":"<p>L&#39;équipe grandit.</p>",
+          "employmentType":"FULL_TIME","hiringOrganization":{"@type":"Organization","name":"Doctolib"},
+          "jobLocation":[{"@type":"Place","address":{"@type":"PostalAddress","addressLocality":"Levallois-Perret","postalCode":null}}]}</script>"#;
+        let a = extraire(html, None).unwrap();
+        assert_eq!(a.lieu.as_deref(), Some("Levallois-Perret"));
+        assert_eq!(a.employeur_nom.as_deref(), Some("Doctolib"));
+        assert_eq!(a.description.as_deref(), Some("L'équipe grandit."));
     }
 
     #[test]

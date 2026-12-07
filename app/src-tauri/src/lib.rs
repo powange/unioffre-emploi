@@ -31,6 +31,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let dossier = app.path().app_data_dir()?;
             std::fs::create_dir_all(dossier.join("documents"))?;
@@ -44,6 +45,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commandes::infos_app,
             commandes::rechercher_offres,
+            commandes::analyser_url,
+            commandes::analyser_texte,
+            commandes::importer_annonce,
             commandes::creer_offre,
             commandes::changer_statut,
             commandes::supprimer_offre,

@@ -3,7 +3,10 @@
 //! Un seul fichier `data.db` dans le dossier de données de l'utilisateur,
 //! sauvegardable tel quel. Les migrations sont appliquées à l'ouverture.
 
+mod import;
 mod offres;
+
+pub use import::{OffreVue, ResultatImport, SourceVue};
 
 pub use offres::NouvelleOffre;
 
@@ -24,7 +27,7 @@ pub type Resultat<T> = Result<T, Erreur>;
 const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_initial.sql")];
 
 pub struct Db {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 impl Db {

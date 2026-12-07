@@ -36,6 +36,52 @@ export interface NouvelleOffre {
   description: string | null;
 }
 
+export type Source =
+  | "france_travail" | "indeed" | "linkedin" | "apec" | "wttj" | "hellowork"
+  | "la_bonne_alternance" | "site_employeur" | "manuelle";
+
+export const SOURCES: Record<Source, string> = {
+  france_travail: "France Travail", indeed: "Indeed", linkedin: "LinkedIn", apec: "APEC",
+  wttj: "Welcome to the Jungle", hellowork: "HelloWork", la_bonne_alternance: "La bonne alternance",
+  site_employeur: "Site de l'employeur", manuelle: "Saisie manuelle",
+};
+
+/** Annonce lue sur une page ou dans un texte collé, modifiable avant enregistrement. */
+export interface AnnonceBrute {
+  source: Source | null;
+  id_source: string | null;
+  url: string | null;
+  url_candidature: string | null;
+  reference: string | null;
+  intitule: string;
+  employeur_nom: string | null;
+  employeur_site: string | null;
+  lieu: string | null;
+  code_postal: string | null;
+  contrat: Contrat | null;
+  teletravail: Teletravail | null;
+  salaire: Salaire | null;
+  description: string | null;
+  publiee_le: string | null;
+}
+
+export const annonceVide = (): AnnonceBrute => ({
+  source: null, id_source: null, url: null, url_candidature: null, reference: null, intitule: "",
+  employeur_nom: null, employeur_site: null, lieu: null, code_postal: null, contrat: null,
+  teletravail: null, salaire: null, description: null, publiee_le: null,
+});
+
+export type Analyse =
+  | { etat: "lue"; annonce: AnnonceBrute; deja_importee: number | null }
+  | { etat: "illisible"; raison: string; annonce: AnnonceBrute };
+
+export interface ResultatImport { offre_id: number; deja_importee: boolean }
+
+export interface OffreVue extends Offre {
+  employeur: string | null;
+  sources: { source: Source; url: string | null }[];
+}
+
 export interface InfosApp { version: string; dossier_donnees: string; nb_offres: number }
 
 export const STATUTS: Record<StatutOffre, { libelle: string; fond: string; texte: string }> = {

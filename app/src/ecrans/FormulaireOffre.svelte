@@ -1,37 +1,49 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { api } from "../lib/api";
-  import { CONTRATS, TELETRAVAIL, type Contrat, type Teletravail } from "../lib/types";
+  import { CONTRATS, SOURCES, TELETRAVAIL, annonceVide, type AnnonceBrute, type Contrat, type Teletravail } from "../lib/types";
 
-  let { onCree }: { onCree: () => void } = $props();
+  let {
+    initial = annonceVide(),
+    titre = "Nouvelle offre",
+    onEnregistree,
+  }: { initial?: AnnonceBrute; titre?: string; onEnregistree: (offreId: number, dejaImportee: boolean) => void } = $props();
 
-  let intitule = $state("");
-  let employeur = $state("");
-  let lieu = $state("");
-  let contrat = $state<Contrat | "">("");
-  let teletravail = $state<Teletravail | "">("");
-  let salaireMin = $state<number | null>(null);
-  let salaireMax = $state<number | null>(null);
-  let description = $state("");
+  // Copie modifiable de l'annonce reçue (le formulaire est recréé à chaque nouvel import).
+  const depart = untrack(() => $state.snapshot(initial));
+  let intitule = $state(depart.intitule);
+  let employeur = $state(depart.employeur_nom ?? "");
+  let lieu = $state(depart.lieu ?? "");
+  let contrat = $state<Contrat | "">(depart.contrat ?? "");
+  let teletravail = $state<Teletravail | "">(depart.teletravail ?? "");
+  let salaireMin = $state<number | null>(depart.salaire?.min ?? null);
+  let salaireMax = $state<number | null>(depart.salaire?.max ?? null);
+  let description = $state(depart.description ?? "");
   let envoi = $state(false);
   let erreur = $state<string | null>(null);
 
   const texte = (s: string) => (s.trim() ? s.trim() : null);
+  const nombre = (n: number | null) => (typeof n === "number" && Number.isFinite(n) ? n : null);
 
   async function enregistrer(e: SubmitEvent) {
     e.preventDefault();
     envoi = true;
+    erreur = null;
     try {
-      await api.creer({
+      const min = nombre(salaireMin);
+      const max = nombre(salaireMax);
+      const r = await api.importer({
+        ...depart,
+        source: depart.source ?? "manuelle",
         intitule: intitule.trim(),
         employeur_nom: texte(employeur),
         lieu: texte(lieu),
         contrat: contrat || null,
         teletravail: teletravail || null,
-        salaire_min: salaireMin,
-        salaire_max: salaireMax,
+        salaire: min == null && max == null ? null : { min, max },
         description: texte(description),
       });
-      onCree();
+      onEnregistree(r.offre_id, r.deja_importee);
     } catch (err) {
       erreur = String(err);
     } finally {
@@ -41,7 +53,12 @@
 </script>
 
 <form class="carte formulaire" onsubmit={enregistrer}>
-  <h2>Nouvelle offre</h2>
+  <div class="entete">
+    <h2>{titre}</h2>
+    {#if depart.source && depart.source !== "manuelle"}
+      <span class="pastille">{SOURCES[depart.source]}</span>
+    {/if}
+  </div>
   <div class="grille">
     <label class="champ large">Intitulé du poste *<input required bind:value={intitule} /></label>
     <label class="champ">Employeur<input bind:value={employeur} /></label>
@@ -70,6 +87,7 @@
 
 <style>
   .formulaire { display: flex; flex-direction: column; gap: 16px; }
+  .entete { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
   .large { grid-column: 1 / -1; }
 </style>

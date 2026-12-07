@@ -1,6 +1,6 @@
 [package]
 name = "unioffre-sources"
-description = "Entrée des annonces : import par URL (schema.org JobPosting), alertes e-mail, API officielles."
+description = "Entrée des annonces : import par URL (schema.org JobPosting), texte collé, alertes e-mail, API officielles."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,8 +8,7 @@ license.workspace = true
 
 [dependencies]
 unioffre-core.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 scraper.workspace = true
 chrono.workspace = true
-thiserror.workspace = true
+url.workspace = true

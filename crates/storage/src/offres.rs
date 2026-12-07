@@ -1,7 +1,8 @@
 use crate::{Db, Erreur, Resultat};
 use chrono::{DateTime, NaiveDate, Utc};
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use unioffre_core::{Contrat, Id, Offre, Salaire, StatutOffre, Teletravail};
+use unioffre_dedup::normalise_employeur;
 
 /// Données saisies pour créer une offre (saisie ou import manuel).
 #[derive(Debug, Clone, Default)]
@@ -64,33 +65,67 @@ fn completer(
     Ok(offre)
 }
 
+pub(crate) fn creer_offre(conn: &Connection, n: &NouvelleOffre) -> Resultat<Id> {
+    let maintenant = Utc::now();
+    conn.execute(
+        "INSERT INTO offres (intitule, employeur_id, lieu, contrat, teletravail, \
+         salaire_min, salaire_max, description, publiee_le, creee_le, modifiee_le) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
+        params![
+            n.intitule,
+            n.employeur_id,
+            n.lieu,
+            n.contrat.map(|c| c.code()),
+            n.teletravail.map(|t| t.code()),
+            n.salaire.and_then(|s| s.min),
+            n.salaire.and_then(|s| s.max),
+            n.description,
+            n.publiee_le,
+            maintenant,
+        ],
+    )?;
+    let id = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO offres_fts (rowid, intitule, employeur, lieu, description) \
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![id, n.intitule, n.employeur_nom, n.lieu, n.description],
+    )?;
+    Ok(id)
+}
+
+/// Retrouve un employeur par nom normalisé, ou le crée.
+pub(crate) fn employeur_par_nom(
+    conn: &Connection,
+    nom: &str,
+    site_web: Option<&str>,
+) -> Resultat<Id> {
+    let norme = normalise_employeur(nom);
+    let existant: Option<Id> = conn
+        .query_row(
+            "SELECT id FROM employeurs WHERE nom_norme = ?1",
+            [&norme],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(id) = existant {
+        if let Some(site) = site_web {
+            conn.execute(
+                "UPDATE employeurs SET site_web = ?2 WHERE id = ?1 AND site_web IS NULL",
+                params![id, site],
+            )?;
+        }
+        return Ok(id);
+    }
+    conn.execute(
+        "INSERT INTO employeurs (nom, nom_norme, site_web) VALUES (?1, ?2, ?3)",
+        params![nom.trim(), norme, site_web],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
 impl Db {
     pub fn creer_offre(&self, n: &NouvelleOffre) -> Resultat<Id> {
-        let maintenant = Utc::now();
-        self.conn.execute(
-            "INSERT INTO offres (intitule, employeur_id, lieu, contrat, teletravail, \
-             salaire_min, salaire_max, description, publiee_le, creee_le, modifiee_le) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
-            params![
-                n.intitule,
-                n.employeur_id,
-                n.lieu,
-                n.contrat.map(|c| c.code()),
-                n.teletravail.map(|t| t.code()),
-                n.salaire.and_then(|s| s.min),
-                n.salaire.and_then(|s| s.max),
-                n.description,
-                n.publiee_le,
-                maintenant,
-            ],
-        )?;
-        let id = self.conn.last_insert_rowid();
-        self.conn.execute(
-            "INSERT INTO offres_fts (rowid, intitule, employeur, lieu, description) \
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![id, n.intitule, n.employeur_nom, n.lieu, n.description],
-        )?;
-        Ok(id)
+        creer_offre(&self.conn, n)
     }
 
     pub fn offre(&self, id: Id) -> Resultat<Option<Offre>> {

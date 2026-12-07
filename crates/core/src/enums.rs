@@ -103,6 +103,7 @@ enum_texte!(
         LinkedIn => "linkedin", "LinkedIn";
         Apec => "apec", "APEC";
         Wttj => "wttj", "Welcome to the Jungle";
+        HelloWork => "hellowork", "HelloWork";
         LaBonneAlternance => "la_bonne_alternance", "La bonne alternance";
         SiteEmployeur => "site_employeur", "Site de l'employeur";
         Manuelle => "manuelle", "Saisie manuelle";
