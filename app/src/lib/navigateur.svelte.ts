@@ -25,6 +25,13 @@ class Navigateur {
   /** Offre illisible à compléter dans le formulaire ; `n` change à chaque envoi. */
   aVerifier = $state<{ annonce: AnnonceBrute; n: number } | null>(null);
 
+  /** Nombre de fenêtres modales ouvertes : le panneau est caché tant qu'il y en a. */
+  masques = $state(0);
+
+  masquer(oui: boolean) {
+    this.masques = Math.max(0, this.masques + (oui ? 1 : -1));
+  }
+
   /** Numéro de la dernière demande chargée dans le panneau (non réactif). */
   chargee = 0;
 

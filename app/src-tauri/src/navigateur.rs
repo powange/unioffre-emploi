@@ -51,7 +51,7 @@ pub struct Cadre {
 }
 
 #[tauri::command]
-pub fn liens_plateformes(mots_cles: String, lieu: String) -> Vec<LienRecherche> {
+pub async fn liens_plateformes(mots_cles: String, lieu: String) -> Vec<LienRecherche> {
     liens_recherche(&mots_cles, &lieu)
 }
 

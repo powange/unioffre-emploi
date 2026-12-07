@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api } from "../lib/api";
   import { navigateur } from "../lib/navigateur.svelte";
-  import type { LienRecherche } from "../lib/types";
+  import { SOURCES, type Source } from "../lib/types";
   import LogoPlateforme from "./LogoPlateforme.svelte";
 
   const CLE = "recherche.derniere";
@@ -9,14 +9,25 @@
 
   let mots = $state(derniere.mots ?? "");
   let lieu = $state(derniere.lieu ?? "");
-  let liens = $state<LienRecherche[]>([]);
+  /** Plateformes proposées : toujours affichées, le lien est calculé par l'appli. */
+  const PLATEFORMES: Source[] = ["france_travail", "hellowork", "wttj", "linkedin"];
+
+  async function ouvrir(source: Source) {
+    erreur = null;
+    try {
+      const l = (await api.liensPlateformes(mots, lieu)).find((x) => x.source === source);
+      if (l) navigateur.ouvrir(l.url, source);
+      else erreur = "plateforme indisponible";
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
   let erreur = $state<string | null>(null);
 
   $effect(() => {
     const m = mots;
     const l = lieu;
     localStorage.setItem(CLE, JSON.stringify({ mots: m, lieu: l }));
-    api.liensPlateformes(m, l).then((r) => (liens = r)).catch((e) => (erreur = String(e)));
   });
 
 </script>
@@ -28,20 +39,21 @@
     <label class="champ">Lieu<input bind:value={lieu} placeholder="ex. Lyon" /></label>
   </div>
   <div class="plateformes">
-    {#each liens as l (l.source)}
+    {#each PLATEFORMES as source (source)}
       <button
         class="bouton secondaire plateforme"
-        class:active={navigateur.ouvert && navigateur.source === l.source}
+        class:active={navigateur.ouvert && navigateur.source === source}
         disabled={!mots.trim()}
-        onclick={() => navigateur.ouvrir(l.url, l.source)}
+        title={mots.trim() ? `Rechercher « ${mots.trim()} » sur ${SOURCES[source]}` : "Saisissez d'abord des mots-clés"}
+        onclick={() => ouvrir(source)}
       >
-        <LogoPlateforme source={l.source} />{l.libelle}
+        <LogoPlateforme {source} />{SOURCES[source]}
       </button>
     {/each}
   </div>
   <p class="doux">
-    Les résultats de la plateforme s'affichent à droite, où vous naviguez comme d'habitude. Dès qu'une offre y est
-    ouverte, le bouton « Importer cette offre » apparaît au-dessus de la page.
+    Choisissez une plateforme : ses résultats s'affichent à droite, où vous naviguez comme d'habitude. Chaque offre y
+    porte un bouton « ＋ Importer » qui l'ajoute à vos offres en un clic.
   </p>
   {#if erreur}<p role="alert">Erreur : {erreur}</p>{/if}
 </section>
