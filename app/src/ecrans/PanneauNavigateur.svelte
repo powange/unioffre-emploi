@@ -2,8 +2,8 @@
   import { onDestroy, untrack } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { api } from "../lib/api";
-  import { navigateur } from "../lib/navigateur.svelte";
-  import { SOURCES, type Cadre } from "../lib/types";
+  import { navigateur, type Importee } from "../lib/navigateur.svelte";
+  import { SOURCES, nomsPlateformes, type Cadre } from "../lib/types";
   import LogoPlateforme from "./LogoPlateforme.svelte";
 
   // La page de la plateforme est une webview native posée par-dessus cet
@@ -13,6 +13,18 @@
   let image = 0;
   /** Dernier cadre transmis, pour ne renvoyer que les changements. */
   let dernier = "";
+
+  /** Résultat du dernier import, en clair. */
+  function libelleImport(i: Importee): string {
+    if (i.rattachee) return `Ajoutée à l'offre déjà importée depuis ${nomsPlateformes(i.autres_sources)}`;
+    if (i.completee) return "Offre complétée";
+    if (i.deja_importee)
+      return i.autres_sources.length
+        ? `Déjà dans vos offres (aussi sur ${nomsPlateformes(i.autres_sources)})`
+        : "Déjà dans vos offres";
+    if (i.semblable != null) return "Importée, ressemble à une offre déjà enregistrée";
+    return "Importée";
+  }
 
   function cadre(): Cadre | null {
     if (!zone) return null;
@@ -87,12 +99,8 @@
       <button class="bouton petit" onclick={() => navigateur.importerAffichee()}>Importer cette offre</button>
     {/if}
     {#if navigateur.derniere}
-      <span class="importee" role="status">
-        {navigateur.derniere.completee
-          ? "Offre complétée"
-          : navigateur.derniere.deja_importee
-            ? "Déjà dans vos offres"
-            : "Importée"} : {navigateur.derniere.intitule}
+      <span class="importee" role="status" title={libelleImport(navigateur.derniere) + " : " + navigateur.derniere.intitule}>
+        {libelleImport(navigateur.derniere)} : {navigateur.derniere.intitule}
       </span>
       <button
         class="bouton secondaire petit"
@@ -118,7 +126,7 @@
   .titre { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; padding: 0 4px; }
   .espace { flex: 1; }
   .importee {
-    max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-size: 13px; color: var(--succes-texte); background: var(--succes-fond); padding: 4px 10px; border-radius: 999px;
   }
   .petit { height: 32px; padding: 0 12px; font-size: 13px; }

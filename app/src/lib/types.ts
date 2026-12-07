@@ -102,13 +102,37 @@ export type Analyse =
   | { etat: "lue"; annonce: AnnonceBrute; deja_importee: number | null }
   | { etat: "illisible"; raison: string; annonce: AnnonceBrute };
 
-export interface ResultatImport { offre_id: number; deja_importee: boolean }
+export interface ResultatImport {
+  offre_id: number;
+  deja_importee: boolean;
+  /** Ajoutée à une offre déjà importée depuis une autre plateforme. */
+  rattachee: boolean;
+  /** Plateformes d'où l'offre avait déjà été importée. */
+  autres_sources: Source[];
+  /** Offre enregistrée qui semble identique (à confirmer). */
+  semblable: number | null;
+}
+
+/** Une annonce de l'offre : la plateforme et le lien vers l'annonce d'origine. */
+export interface SourceVue { annonce_id: number; source: Source; url: string | null }
+
+/** Offre enregistrée qui ressemble à une autre (même offre sur deux plateformes ?). */
+export interface OffreSemblable { id: number; intitule: string; employeur: string | null; sources: SourceVue[] }
 
 export interface OffreVue extends Offre {
   employeur: string | null;
-  sources: { source: Source; url: string | null }[];
+  /** Plateformes d'où l'offre a été importée, avec le lien de chaque annonce. */
+  sources: SourceVue[];
   /** Étape dans le suivi des candidatures, si l'offre y est. */
   suivi: StatutCandidature | null;
+  /** Offres déjà enregistrées qui semblent identiques (à fusionner ou non). */
+  semblables: OffreSemblable[];
+}
+
+/** « France Travail et HelloWork » : noms des plateformes, sans doublon. */
+export function nomsPlateformes(sources: Source[]): string {
+  const noms = [...new Set(sources)].map((s) => SOURCES[s]);
+  return noms.length > 1 ? `${noms.slice(0, -1).join(", ")} et ${noms[noms.length - 1]}` : (noms[0] ?? "");
 }
 
 export type StatutCandidature =

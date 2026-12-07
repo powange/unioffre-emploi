@@ -3,7 +3,7 @@
   import { api } from "../lib/api";
   import {
     CONTRATS, SOURCES, TELETRAVAIL, annonceVide, detailsVides,
-    type AnnonceBrute, type Contrat, type DetailsOffre, type Teletravail,
+    type AnnonceBrute, type Contrat, type DetailsOffre, type ResultatImport, type Teletravail,
   } from "../lib/types";
 
   let {
@@ -17,7 +17,7 @@
     titre?: string;
     /** Offre existante à modifier (sinon une nouvelle offre est enregistrée). */
     offreId?: number | null;
-    onEnregistree: (offreId: number, dejaImportee: boolean) => void;
+    onEnregistree: (offreId: number, dejaImportee: boolean, resultat?: ResultatImport) => void;
     /** Proposé seulement pour une offre existante. */
     onSupprimer?: () => void;
   } = $props();
@@ -98,7 +98,7 @@
         onEnregistree(offreId, false);
       } else {
         const r = await api.importer(annonce);
-        onEnregistree(r.offre_id, r.deja_importee);
+        onEnregistree(r.offre_id, r.deja_importee, r);
       }
     } catch (err) {
       erreur = String(err);

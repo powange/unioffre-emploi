@@ -37,7 +37,7 @@
   const propre = (t) => (t || "").replace(/[ \t ]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
   /** Texte visible sans les libellés de nos propres boutons. */
   const sansBoutons = (t) => propre(t).split("\n")
-    .filter((l) => !/^(＋ Importer|Import…|✓ Importée|✓ Déjà importée|✓ Offre complétée|À vérifier dans l'appli|Échec – réessayer)/.test(l.trim()))
+    .filter((l) => !/^(＋ Importer|Import…|✓ Importée|✓ Déjà importée|✓ Offre complétée|✓ Ajoutée à l'offre|À vérifier dans l'appli|Échec – réessayer)/.test(l.trim()))
     .join("\n");
   const boutons = new Map();
   let compteur = 0;
@@ -68,7 +68,7 @@
     const b = boutons.get(cle);
     if (!b) return;
     b.dataset.etat = resultat;
-    b.textContent = { ok: "✓ Importée", doublon: "✓ Déjà importée", completee: "✓ Offre complétée", verifier: "À vérifier dans l'appli", erreur: "Échec – réessayer" }[resultat] || resultat;
+    b.textContent = { ok: "✓ Importée", doublon: "✓ Déjà importée", completee: "✓ Offre complétée", ajoutee: "✓ Ajoutée à l'offre", verifier: "À vérifier dans l'appli", erreur: "Échec – réessayer" }[resultat] || resultat;
     b.title = message || "";
   }
 
@@ -78,7 +78,7 @@
       padding: 6px 10px; margin: 6px 0; cursor: pointer; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.25);
       position: relative; z-index: 2147483000; }
     .unioffre-bouton:hover { background: #1747a8; }
-    .unioffre-bouton[data-etat="ok"], .unioffre-bouton[data-etat="doublon"], .unioffre-bouton[data-etat="completee"] { background: #1c7c4a; }
+    .unioffre-bouton[data-etat="ok"], .unioffre-bouton[data-etat="doublon"], .unioffre-bouton[data-etat="completee"], .unioffre-bouton[data-etat="ajoutee"] { background: #1c7c4a; }
     .unioffre-bouton[data-etat="verifier"] { background: #9a6700; }
     .unioffre-bouton[data-etat="erreur"] { background: #b42318; }
     .unioffre-flottant { position: fixed; right: 20px; bottom: 20px; padding: 12px 18px; font-size: 14px; margin: 0; }

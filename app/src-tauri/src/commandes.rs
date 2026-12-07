@@ -212,6 +212,28 @@ pub async fn changer_statut(id: Id, statut: StatutOffre, etat: State<'_, Etat>) 
     Ok(verrou(&etat)?.changer_statut(id, statut)?)
 }
 
+/// Réunit deux offres qui sont la même offre publiée sur plusieurs plateformes.
+#[tauri::command]
+pub async fn fusionner_offres(gardee: Id, absorbee: Id, etat: State<'_, Etat>) -> Resultat<()> {
+    Ok(verrou(&etat)?.fusionner_offres(gardee, absorbee)?)
+}
+
+/// « Ce sont deux offres différentes » : la ressemblance n'est plus proposée.
+#[tauri::command]
+pub async fn ignorer_semblable(
+    offre_id: Id,
+    semblable_id: Id,
+    etat: State<'_, Etat>,
+) -> Resultat<()> {
+    Ok(verrou(&etat)?.ignorer_semblable(offre_id, semblable_id)?)
+}
+
+/// Sépare une annonce rattachée à tort : elle devient une offre à part.
+#[tauri::command]
+pub async fn separer_annonce(annonce_id: Id, etat: State<'_, Etat>) -> Resultat<Id> {
+    Ok(verrou(&etat)?.separer_annonce(annonce_id)?)
+}
+
 #[tauri::command]
 pub async fn supprimer_offre(id: Id, etat: State<'_, Etat>) -> Resultat<()> {
     Ok(verrou(&etat)?.supprimer_offre(id)?)
