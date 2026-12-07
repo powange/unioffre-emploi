@@ -3,8 +3,10 @@
 use crate::Etat;
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use unioffre_core::{AnnonceBrute, Contrat, Id, Salaire, StatutOffre, Teletravail};
-use unioffre_storage::{NouvelleOffre, OffreVue, ResultatImport};
+use unioffre_core::{
+    AnnonceBrute, Contrat, Id, Salaire, StatutCandidature, StatutOffre, Teletravail,
+};
+use unioffre_storage::{CarteSuivi, NouvelleOffre, OffreVue, ResultatImport};
 
 /// Erreur renvoyée à l'interface sous forme de texte.
 #[derive(Debug, thiserror::Error)]
@@ -239,4 +241,48 @@ pub async fn ecrire_reglages(
     reglages
         .ecrire(&etat.dossier_donnees)
         .map_err(|e| Erreur::Autre(e.to_string()))
+}
+
+/// Cartes du tableau de suivi des candidatures.
+#[tauri::command]
+pub async fn cartes_suivi(etat: State<'_, Etat>) -> Resultat<Vec<CarteSuivi>> {
+    Ok(verrou(&etat)?.cartes_suivi()?)
+}
+
+/// Ajoute une offre au suivi (colonne « À postuler »).
+#[tauri::command]
+pub async fn suivre_offre(offre_id: Id, etat: State<'_, Etat>) -> Resultat<Id> {
+    Ok(verrou(&etat)?.suivre_offre(offre_id)?)
+}
+
+#[tauri::command]
+pub async fn deplacer_candidature(
+    id: Id,
+    statut: StatutCandidature,
+    etat: State<'_, Etat>,
+) -> Resultat<()> {
+    Ok(verrou(&etat)?.deplacer_candidature(id, statut)?)
+}
+
+#[tauri::command]
+pub async fn completer_candidature(
+    id: Id,
+    postulee_le: Option<chrono::NaiveDate>,
+    canal: Option<String>,
+    note: Option<String>,
+    etat: State<'_, Etat>,
+) -> Resultat<()> {
+    let propre = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+    Ok(verrou(&etat)?.completer_candidature(
+        id,
+        postulee_le,
+        propre(canal).as_deref(),
+        propre(note).as_deref(),
+    )?)
+}
+
+/// Retire l'offre du suivi ; l'offre reste dans « Mes offres ».
+#[tauri::command]
+pub async fn retirer_du_suivi(id: Id, etat: State<'_, Etat>) -> Resultat<()> {
+    Ok(verrou(&etat)?.retirer_du_suivi(id)?)
 }

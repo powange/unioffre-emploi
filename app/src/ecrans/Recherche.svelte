@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { api, dansTauri } from "../lib/api";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { CONTRATS, SOURCES, STATUTS, TELETRAVAIL, annonceDeVue, type OffreVue, type StatutOffre } from "../lib/types";
+  import { CONTRATS, ETAPES, SOURCES, STATUTS, TELETRAVAIL, annonceDeVue, type OffreVue, type StatutOffre } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
   import ImportLien from "./ImportLien.svelte";
   import Modale from "./Modale.svelte";
@@ -58,6 +58,15 @@
     try {
       offres = await api.rechercher(requete);
       erreur = null;
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  async function suivre(o: OffreVue) {
+    try {
+      await api.suivreOffre(o.id);
+      await charger();
     } catch (e) {
       erreur = String(e);
     }
@@ -194,6 +203,11 @@
               {/each}
             </div>
             <div class="droite">
+            {#if o.suivi}
+              <span class="pastille suivie" title="Cette offre est dans le suivi des candidatures">Suivi : {ETAPES[o.suivi]}</span>
+            {:else}
+              <button class="bouton secondaire" title="Ajouter au suivi des candidatures (colonne « À postuler »)" onclick={() => suivre(o)}>Suivre</button>
+            {/if}
             <button class="bouton secondaire" onclick={() => modifier(o.id)}>Modifier</button>
             <label class="champ statut">
               Statut
@@ -245,6 +259,7 @@
   .lien-source:hover { background: var(--accent-pale); color: var(--accent-fonce); }
   .droite { display: flex; align-items: center; gap: 12px; }
   .droite .bouton { height: 36px; }
+  .suivie { background: var(--violet-fond); color: var(--violet-texte); }
   .statut { flex-direction: row; align-items: center; }
   .statut select { height: 36px; }
 </style>

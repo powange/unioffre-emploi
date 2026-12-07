@@ -28,6 +28,8 @@ pub struct OffreVue {
     pub offre: Offre,
     pub employeur: Option<String>,
     pub sources: Vec<SourceVue>,
+    /// Étape dans le suivi des candidatures, si l'offre y est.
+    pub suivi: Option<unioffre_core::StatutCandidature>,
 }
 
 /// Données d'offre tirées d'une annonce (l'employeur est retrouvé ou créé).
@@ -247,6 +249,7 @@ impl Db {
                 .transpose()?
                 .flatten(),
             sources: self.sources_offre(offre.id)?,
+            suivi: self.etape_suivi(offre.id)?,
             offre,
         })
     }
