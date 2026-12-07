@@ -151,6 +151,24 @@ pub async fn importer_annonce(
     Ok(verrou(&etat)?.importer_annonce(&annonce)?)
 }
 
+/// Offre prête à modifier.
+#[tauri::command]
+pub async fn lire_offre(id: Id, etat: State<'_, Etat>) -> Resultat<OffreVue> {
+    verrou(&etat)?
+        .offre_vue(id)?
+        .ok_or_else(|| Erreur::Autre(format!("offre {id} introuvable")))
+}
+
+/// Remplace le contenu d'une offre par celui revu dans le formulaire
+/// (le statut, la note et les candidatures sont conservés).
+#[tauri::command]
+pub async fn modifier_offre(id: Id, annonce: AnnonceBrute, etat: State<'_, Etat>) -> Resultat<()> {
+    if annonce.intitule.trim().is_empty() {
+        return Err(Erreur::Autre("l'intitulé est obligatoire".into()));
+    }
+    Ok(verrou(&etat)?.modifier_offre(id, &annonce)?)
+}
+
 #[derive(Deserialize)]
 pub struct OffreSaisie {
     intitule: String,

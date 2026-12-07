@@ -22,17 +22,51 @@ pub struct LienRecherche {
     pub url: String,
 }
 
+/// Code de lieu attendu par France Travail pour une saisie déjà codée :
+/// département (« 13 » → « 13D », « 2A » → « 2AD »). Une ville est résolue
+/// à part (code INSEE de la commune).
+pub fn code_lieu_france_travail(lieu: &str) -> Option<String> {
+    let l = lieu.trim().to_uppercase();
+    let departement = (l.len() == 2
+        && (l.chars().all(|c| c.is_ascii_digit()) || l == "2A" || l == "2B"))
+        || (l.len() == 3 && l.starts_with("97") && l.chars().all(|c| c.is_ascii_digit()));
+    departement.then(|| format!("{l}D"))
+}
+
 /// URL de la page de résultats d'une plateforme pour ces mots-clés et ce lieu.
 pub fn url_recherche(source: Source, mots_cles: &str, lieu: &str) -> Option<String> {
+    url_recherche_code(source, mots_cles, lieu, None, None)
+}
+
+/// Comme [`url_recherche`], avec le code de lieu France Travail (commune
+/// INSEE ou département suffixé de « D ») quand il est connu, et le rayon
+/// autour du lieu en km (0 = lieu exact ; ignoré sans lieu).
+pub fn url_recherche_code(
+    source: Source,
+    mots_cles: &str,
+    lieu: &str,
+    code_lieu_ft: Option<&str>,
+    rayon_km: Option<u32>,
+) -> Option<String> {
+    let rayon = rayon_km
+        .filter(|_| !lieu.trim().is_empty())
+        .map(|r| r.min(100).to_string())
+        .unwrap_or_default();
+    let rayon = rayon.as_str();
     let (base, params): (&str, Vec<(&str, &str)>) = match source {
-        // Le lieu de France Travail attend un code (commune, département) : on ne passe que les mots-clés.
+        // Le lieu de France Travail est un code (commune INSEE, département « 13D ») ;
+        // sans code, la recherche porte sur toute la France.
         Source::FranceTravail => (
             "https://candidat.francetravail.fr/offres/recherche",
-            vec![("motsCles", mots_cles)],
+            vec![
+                ("motsCles", mots_cles),
+                ("lieux", code_lieu_ft.unwrap_or("")),
+                ("rayon", if code_lieu_ft.is_some() { rayon } else { "" }),
+            ],
         ),
         Source::HelloWork => (
             "https://www.hellowork.com/fr-fr/emploi/recherche.html",
-            vec![("k", mots_cles), ("l", lieu)],
+            vec![("k", mots_cles), ("l", lieu), ("ray", rayon)],
         ),
         Source::Wttj => (
             "https://www.welcometothejungle.com/fr/jobs",
@@ -44,7 +78,7 @@ pub fn url_recherche(source: Source, mots_cles: &str, lieu: &str) -> Option<Stri
         ),
         Source::Indeed => (
             "https://fr.indeed.com/jobs",
-            vec![("q", mots_cles), ("l", lieu)],
+            vec![("q", mots_cles), ("l", lieu), ("radius", rayon)],
         ),
         Source::Apec => (
             "https://www.apec.fr/candidat/recherche-emploi.html/emploi",
@@ -61,13 +95,24 @@ pub fn url_recherche(source: Source, mots_cles: &str, lieu: &str) -> Option<Stri
 }
 
 pub fn liens_recherche(mots_cles: &str, lieu: &str) -> Vec<LienRecherche> {
+    liens_recherche_code(mots_cles, lieu, None, None)
+}
+
+pub fn liens_recherche_code(
+    mots_cles: &str,
+    lieu: &str,
+    code_lieu_ft: Option<&str>,
+    rayon_km: Option<u32>,
+) -> Vec<LienRecherche> {
     PLATEFORMES
         .iter()
         .filter_map(|s| {
-            url_recherche(*s, mots_cles, lieu).map(|url| LienRecherche {
-                source: *s,
-                libelle: s.libelle(),
-                url,
+            url_recherche_code(*s, mots_cles, lieu, code_lieu_ft, rayon_km).map(|url| {
+                LienRecherche {
+                    source: *s,
+                    libelle: s.libelle(),
+                    url,
+                }
             })
         })
         .collect()
@@ -99,6 +144,30 @@ pub fn est_page_offre(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lieu_france_travail() {
+        assert_eq!(code_lieu_france_travail("13").as_deref(), Some("13D"));
+        assert_eq!(code_lieu_france_travail("2a").as_deref(), Some("2AD"));
+        assert_eq!(code_lieu_france_travail("974").as_deref(), Some("974D"));
+        assert_eq!(code_lieu_france_travail("Marseille"), None);
+        let u = url_recherche_code(
+            Source::FranceTravail,
+            "php",
+            "Marseille",
+            Some("13055"),
+            Some(20),
+        )
+        .unwrap();
+        assert!(
+            u.contains("motsCles=php") && u.contains("lieux=13055") && u.contains("rayon=20"),
+            "{u}"
+        );
+        let u = url_recherche_code(Source::HelloWork, "php", "Marseille", None, Some(0)).unwrap();
+        assert!(u.ends_with("&ray=0"), "{u}");
+        let u = url_recherche_code(Source::FranceTravail, "php", "", None, Some(20)).unwrap();
+        assert!(!u.contains("rayon"), "{u}");
+    }
 
     #[test]
     fn urls_de_recherche() {

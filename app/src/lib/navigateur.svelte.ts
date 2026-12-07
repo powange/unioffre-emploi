@@ -5,7 +5,14 @@ import { api, dansTauri } from "./api";
 import type { AnnonceBrute, PageAffichee, Source } from "./types";
 
 /** Offre enregistrée d'un clic depuis le panneau. */
-export interface Importee { intitule: string; employeur: string | null; deja_importee: boolean }
+export interface Importee {
+  offre_id: number;
+  intitule: string;
+  employeur: string | null;
+  deja_importee: boolean;
+  /** Offre déjà présente, complétée avec les informations de sa fiche. */
+  completee: boolean;
+}
 
 let compteur = 0;
 
@@ -24,6 +31,12 @@ class Navigateur {
   imports = $state(0);
   /** Offre illisible à compléter dans le formulaire ; `n` change à chaque envoi. */
   aVerifier = $state<{ annonce: AnnonceBrute; n: number } | null>(null);
+  /** Offre à ouvrir dans le formulaire de modification ; `n` change à chaque demande. */
+  aModifier = $state<{ id: number; n: number } | null>(null);
+
+  modifier(id: number) {
+    this.aModifier = { id, n: ++compteur };
+  }
 
   /** Nombre de fenêtres modales ouvertes : le panneau est caché tant qu'il y en a. */
   masques = $state(0);

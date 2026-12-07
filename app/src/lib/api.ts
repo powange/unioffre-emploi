@@ -11,12 +11,14 @@ export const api = {
   analyserUrl: (url: string) => invoke<Analyse>("analyser_url", { url }),
   analyserTexte: (texte: string, url: string | null) => invoke<AnnonceBrute>("analyser_texte", { texte, url }),
   importer: (annonce: AnnonceBrute) => invoke<ResultatImport>("importer_annonce", { annonce }),
+  lireOffre: (id: number) => invoke<OffreVue>("lire_offre", { id }),
+  modifierOffre: (id: number, annonce: AnnonceBrute) => invoke<void>("modifier_offre", { id, annonce }),
   changerStatut: (id: number, statut: StatutOffre) => invoke<void>("changer_statut", { id, statut }),
   supprimer: (id: number) => invoke<void>("supprimer_offre", { id }),
   lireReglages: () => invoke<ReglagesNatifs>("lire_reglages"),
   ecrireReglages: (reglages: ReglagesNatifs) => invoke<void>("ecrire_reglages", { reglages }),
-  liensPlateformes: (motsCles: string, lieu: string) =>
-    invoke<LienRecherche[]>("liens_plateformes", { motsCles, lieu }),
+  liensPlateformes: (motsCles: string, lieu: string, rayon?: number) =>
+    invoke<LienRecherche[]>("liens_plateformes", { motsCles, lieu, rayon: rayon ?? null }),
   ouvrirNavigateur: (url: string, cadre: Cadre) => invoke<void>("ouvrir_navigateur", { url, cadre }),
   placerNavigateur: (cadre: Cadre) => invoke<void>("placer_navigateur", { cadre }),
   masquerNavigateur: () => invoke<void>("masquer_navigateur"),

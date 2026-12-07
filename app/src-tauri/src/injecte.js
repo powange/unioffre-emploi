@@ -37,7 +37,7 @@
   const propre = (t) => (t || "").replace(/[ \t ]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
   /** Texte visible sans les libellés de nos propres boutons. */
   const sansBoutons = (t) => propre(t).split("\n")
-    .filter((l) => !/^(＋ Importer|Import…|✓ Importée|✓ Déjà importée|À vérifier dans l'appli|Échec – réessayer)/.test(l.trim()))
+    .filter((l) => !/^(＋ Importer|Import…|✓ Importée|✓ Déjà importée|✓ Offre complétée|À vérifier dans l'appli|Échec – réessayer)/.test(l.trim()))
     .join("\n");
   const boutons = new Map();
   let compteur = 0;
@@ -68,7 +68,7 @@
     const b = boutons.get(cle);
     if (!b) return;
     b.dataset.etat = resultat;
-    b.textContent = { ok: "✓ Importée", doublon: "✓ Déjà importée", verifier: "À vérifier dans l'appli", erreur: "Échec – réessayer" }[resultat] || resultat;
+    b.textContent = { ok: "✓ Importée", doublon: "✓ Déjà importée", completee: "✓ Offre complétée", verifier: "À vérifier dans l'appli", erreur: "Échec – réessayer" }[resultat] || resultat;
     b.title = message || "";
   }
 
@@ -78,7 +78,7 @@
       padding: 6px 10px; margin: 6px 0; cursor: pointer; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.25);
       position: relative; z-index: 2147483000; }
     .unioffre-bouton:hover { background: #1747a8; }
-    .unioffre-bouton[data-etat="ok"], .unioffre-bouton[data-etat="doublon"] { background: #1c7c4a; }
+    .unioffre-bouton[data-etat="ok"], .unioffre-bouton[data-etat="doublon"], .unioffre-bouton[data-etat="completee"] { background: #1c7c4a; }
     .unioffre-bouton[data-etat="verifier"] { background: #9a6700; }
     .unioffre-bouton[data-etat="erreur"] { background: #b42318; }
     .unioffre-flottant { position: fixed; right: 20px; bottom: 20px; padding: 12px 18px; font-size: 14px; margin: 0; }
@@ -125,7 +125,9 @@
       if (courante && sansBarre(lien) === sansBarre(courante)) continue; // offre affichée : bouton flottant
       const carte = carteDe(a);
       if (!carte || carte.querySelector(".unioffre-bouton")) continue;
-      const titre = propre(a.innerText) || propre(a.getAttribute("aria-label"));
+      // Le lien couvre parfois toute la carte : on prend son titre (h2/h3…), sinon sa première ligne.
+      const h = a.querySelector("h1, h2, h3, h4, [class*='title' i]") || carte.querySelector("h2, h3, h4");
+      const titre = propre(h && h.innerText).split("\n")[0] || propre(a.innerText).split("\n")[0] || propre(a.getAttribute("aria-label"));
       const b = bouton("＋ Importer", (b) =>
         envoyer({ url: lien, titre, texte: sansBoutons(carte.innerText).slice(0, 4000), jsonld: [], carte: true }, b));
       a.insertAdjacentElement("afterend", b);
@@ -146,9 +148,32 @@
 
   /** Zone de l'offre affichée : le plus grand bloc autour de son titre qui ne
    *  contient pas la liste des résultats (volet de détail, page d'offre). */
+  /** Bloc qui affiche le numéro de l'offre (« Offre n° 217FWLM ») et un titre :
+   *  c'est le volet de détail, même quand la liste reste visible à côté. */
+  function zoneParNumero() {
+    const url = offreCourante();
+    const id = url && sansBarre(url).split("/").pop();
+    if (!id || id.length < 5) return null;
+    const marcheur = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = marcheur.nextNode(); n; n = marcheur.nextNode()) {
+      if (!n.nodeValue.includes(id) || n.parentElement.closest("a[href], script, style")) continue;
+      let zone = n.parentElement;
+      while (zone.parentElement && zone.parentElement !== document.body && !zone.querySelector("h1, h2")) {
+        zone = zone.parentElement;
+      }
+      while (zone.parentElement && zone.parentElement !== document.body && nbLiensOffre(zone.parentElement) <= 1) {
+        zone = zone.parentElement;
+      }
+      if (zone.querySelector("h1, h2") && nbLiensOffre(zone) <= 1) return zone;
+    }
+    return null;
+  }
+
   function zoneOffre() {
     const li = document.querySelector(LINKEDIN);
     if (li) return li;
+    const parNumero = zoneParNumero();
+    if (parNumero) return parNumero;
     const t = titreElement();
     if (!t) return document.querySelector("main") || document.body;
     let zone = t;
