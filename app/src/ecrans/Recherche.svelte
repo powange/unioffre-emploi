@@ -17,7 +17,8 @@
   import { navigateur } from "../lib/navigateur.svelte";
   import { PERIODES, TRIS, appliquer, filtres } from "../lib/filtres.svelte";
 
-  let { onChange }: { onChange: () => void } = $props();
+  /** `ficheId` : offre à ouvrir à l'arrivée sur l'écran (depuis « Aujourd'hui »). */
+  let { onChange, ficheId = null }: { onChange: () => void; ficheId?: number | null } = $props();
 
   let requete = $state("");
   let offres = $state<OffreVue[]>([]);
@@ -182,7 +183,10 @@
     return k((s.min ?? s.max)!);
   }
 
-  onMount(charger);
+  onMount(() => {
+    void charger();
+    if (ficheId !== null) void voir(ficheId);
+  });
 
   // Offre importée d'un clic depuis le panneau : liste et compteur à jour.
   $effect(() => {

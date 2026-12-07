@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Cadre, EtatService, LienRecherche, ReglagesNatifs, ServiceApi, Source } from "./types";
-import type { AnnonceBrute, Analyse, CarteSuivi, InfosApp, OffreVue, ResultatImport, StatutCandidature, StatutOffre } from "./types";
+import type { AFaire, AnnonceBrute, Analyse, CarteSuivi, InfosApp, OffreVue, ResultatImport, StatutCandidature, StatutOffre } from "./types";
 
 /** Vrai quand l'interface tourne dans l'appli (et non dans un simple navigateur). */
 export const dansTauri = "__TAURI_INTERNALS__" in window;
@@ -22,8 +22,15 @@ export const api = {
   cartesSuivi: () => invoke<CarteSuivi[]>("cartes_suivi"),
   suivreOffre: (offreId: number) => invoke<number>("suivre_offre", { offreId }),
   deplacerCandidature: (id: number, statut: StatutCandidature) => invoke<void>("deplacer_candidature", { id, statut }),
-  completerCandidature: (id: number, postuleeLe: string | null, canal: string | null, note: string | null) =>
-    invoke<void>("completer_candidature", { id, postuleeLe, canal, note }),
+  completerCandidature: (
+    id: number,
+    postuleeLe: string | null,
+    canal: string | null,
+    note: string | null,
+    entretienLe: string | null,
+  ) => invoke<void>("completer_candidature", { id, postuleeLe, canal, note, entretienLe }),
+  noterRelance: (id: number) => invoke<void>("noter_relance", { id }),
+  aFaire: () => invoke<AFaire>("a_faire"),
   retirerDuSuivi: (id: number) => invoke<void>("retirer_du_suivi", { id }),
   lireReglages: () => invoke<ReglagesNatifs>("lire_reglages"),
   ecrireReglages: (reglages: ReglagesNatifs) => invoke<void>("ecrire_reglages", { reglages }),

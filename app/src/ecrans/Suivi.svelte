@@ -5,7 +5,8 @@
   import { ETAPES, type CarteSuivi, type OffreVue, type StatutCandidature } from "../lib/types";
   import Modale from "./Modale.svelte";
 
-  let { onChange }: { onChange?: () => void } = $props();
+  /** `carteId` : candidature à ouvrir à l'arrivée sur l'écran (depuis « Aujourd'hui »). */
+  let { onChange, carteId = null }: { onChange?: () => void; carteId?: number | null } = $props();
 
   const COLONNES = Object.keys(ETAPES) as StatutCandidature[];
 
@@ -28,7 +29,11 @@
       erreur = String(e);
     }
   }
-  onMount(charger);
+  onMount(async () => {
+    await charger();
+    const c = cartes.find((x) => x.id === carteId);
+    if (c) ouvrir(c);
+  });
 
   const colonne = (s: StatutCandidature) => cartes.filter((c) => c.statut === s);
 
@@ -57,6 +62,7 @@
     return [
       c.lieu,
       c.relance_le ? `relancée le ${date(c.relance_le)}` : c.postulee_le && `postulée le ${date(c.postulee_le)}`,
+      c.entretien_le && `entretien le ${date(c.entretien_le.slice(0, 10))} à ${c.entretien_le.slice(11, 16).replace(":", " h ")}`,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -67,6 +73,8 @@
   let postuleeLe = $state("");
   let canal = $state("");
   let note = $state("");
+  /** Valeur d'un champ datetime-local (AAAA-MM-JJTHH:MM). */
+  let entretienLe = $state("");
   let envoi = $state(false);
 
   function ouvrir(c: CarteSuivi) {
@@ -75,6 +83,7 @@
     postuleeLe = c.postulee_le ?? "";
     canal = c.canal ?? "";
     note = c.note ?? "";
+    entretienLe = c.entretien_le?.slice(0, 16) ?? "";
   }
 
   async function enregistrer(e: SubmitEvent) {
@@ -85,7 +94,13 @@
       if (etape !== ouverte.statut) await api.deplacerCandidature(ouverte.id, etape);
       // Une date posée au passage en « Postulée » est conservée si le champ est vide.
       const apres = (await api.cartesSuivi()).find((x) => x.id === ouverte!.id);
-      await api.completerCandidature(ouverte.id, postuleeLe || apres?.postulee_le || null, canal || null, note || null);
+      await api.completerCandidature(
+        ouverte.id,
+        postuleeLe || apres?.postulee_le || null,
+        canal || null,
+        note || null,
+        entretienLe ? `${entretienLe.slice(0, 16)}:00` : null,
+      );
       ouverte = null;
       await charger();
       onChange?.();
@@ -93,6 +108,18 @@
       erreur = String(err);
     } finally {
       envoi = false;
+    }
+  }
+
+  async function relance() {
+    if (!ouverte) return;
+    try {
+      await api.noterRelance(ouverte.id);
+      ouverte = null;
+      await charger();
+      onChange?.();
+    } catch (err) {
+      erreur = String(err);
     }
   }
 
@@ -211,12 +238,18 @@
           </select>
         </label>
         <label class="champ">Date de candidature<input type="date" bind:value={postuleeLe} /></label>
-        <label class="champ large">Canal utilisé<input bind:value={canal} placeholder="ex. site de l'employeur, France Travail, e-mail au recruteur" /></label>
+        <label class="champ">Entretien prévu le<input type="datetime-local" bind:value={entretienLe} /></label>
+        <label class="champ">Canal utilisé<input bind:value={canal} placeholder="ex. site de l'employeur, France Travail, e-mail au recruteur" /></label>
         <label class="champ large">Notes<textarea bind:value={note} placeholder="Contact, prochaine étape, impressions…"></textarea></label>
       </div>
       {#if ouverte.relance_le}<p class="aide">Relancée le {date(ouverte.relance_le)}.</p>{/if}
       <div class="pied">
-        <button class="bouton" disabled={envoi}>Enregistrer</button>
+        <span class="actions">
+          <button class="bouton" disabled={envoi}>Enregistrer</button>
+          {#if ouverte.statut === "postulee" || ouverte.statut === "relancee"}
+            <button type="button" class="bouton secondaire" onclick={relance} title="Passe la carte en « Relancée » et repousse le prochain rappel d'une semaine">J'ai relancé aujourd'hui</button>
+          {/if}
+        </span>
         <button type="button" class="bouton secondaire" onclick={retirer} title="L'offre reste dans « Mes offres »">Retirer du suivi</button>
       </div>
     </form>
@@ -272,7 +305,8 @@
   .liens { display: flex; gap: 8px; flex-wrap: wrap; }
   .grille { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .large { grid-column: 1 / -1; }
-  .pied { display: flex; justify-content: space-between; gap: 12px; }
+  .pied { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .ajout { display: flex; flex-direction: column; gap: 12px; }
   .ajout ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .ajout li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--bordure); }

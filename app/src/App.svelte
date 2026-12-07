@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import BandeauMaj from "./BandeauMaj.svelte";
+  import Aujourdhui from "./ecrans/Aujourdhui.svelte";
   import Recherche from "./ecrans/Recherche.svelte";
   import Suivi from "./ecrans/Suivi.svelte";
   import Documents from "./ecrans/Documents.svelte";
@@ -9,15 +10,29 @@
   import { maj } from "./lib/maj.svelte";
   import type { InfosApp } from "./lib/types";
 
-  type Ecran = "recherche" | "suivi" | "documents" | "reglages";
+  type Ecran = "aujourdhui" | "recherche" | "suivi" | "documents" | "reglages";
   const ECRANS: { id: Ecran; libelle: string }[] = [
+    { id: "aujourdhui", libelle: "Aujourd'hui" },
     { id: "recherche", libelle: "Recherche" },
     { id: "suivi", libelle: "Suivi des candidatures" },
     { id: "documents", libelle: "Documents et CV" },
     { id: "reglages", libelle: "Réglages" },
   ];
 
-  let ecran = $state<Ecran>("recherche");
+  let ecran = $state<Ecran>("aujourdhui");
+  /** Offre ou candidature à ouvrir en arrivant sur l'écran (depuis « Aujourd'hui »). */
+  let ficheId = $state<number | null>(null);
+  let carteId = $state<number | null>(null);
+  /** Change à chaque navigation pour recréer l'écran demandé. */
+  let visite = $state(0);
+
+  function aller(e: Ecran, options: { fiche?: number; carte?: number } = {}) {
+    ficheId = options.fiche ?? null;
+    carteId = options.carte ?? null;
+    ecran = e;
+    visite++;
+    void rafraichirInfos();
+  }
   let infos = $state<InfosApp | null>(null);
 
   async function rafraichirInfos() {
@@ -40,27 +55,41 @@
       <span>Unioffre <span class="accent">Emploi</span></span>
     </div>
     {#each ECRANS as e (e.id)}
-      <button class="nav" class:actif={ecran === e.id} aria-current={ecran === e.id ? "page" : undefined} onclick={() => (ecran = e.id)}>
+      <button class="nav" class:actif={ecran === e.id} aria-current={ecran === e.id ? "page" : undefined} onclick={() => aller(e.id)}>
         {e.libelle}
-        <span class="compteur">
-          {#if e.id === "recherche" && infos}{infos.nb_offres}{/if}
-        </span>
+        {#if infos && e.id === "aujourdhui" && infos.nb_a_faire > 0}
+          <span class="pastille" title="Relances, entretiens et dates limites à traiter">{infos.nb_a_faire}</span>
+        {:else}
+          <span class="compteur">
+            {#if e.id === "recherche" && infos}{infos.nb_offres}{/if}
+            {#if e.id === "suivi" && infos}{infos.nb_suivies}{/if}
+          </span>
+        {/if}
       </button>
     {/each}
     <p class="version" title="Version installée">{infos ? `Unioffre Emploi v${infos.version}` : ""}</p>
   </nav>
 
   <main>
-    <BandeauMaj voirNouveautes={() => (ecran = "reglages")} />
-    {#if ecran === "recherche"}
-      <Recherche onChange={rafraichirInfos} />
+    <BandeauMaj voirNouveautes={() => aller("reglages")} />
+    {#key visite}
+    {#if ecran === "aujourdhui"}
+      <Aujourdhui
+        onChange={rafraichirInfos}
+        onOuvrirCarte={(id) => aller("suivi", { carte: id })}
+        onOuvrirOffre={(id) => aller("recherche", { fiche: id })}
+        onAller={(e) => aller(e)}
+      />
+    {:else if ecran === "recherche"}
+      <Recherche onChange={rafraichirInfos} {ficheId} />
     {:else if ecran === "suivi"}
-      <Suivi onChange={rafraichirInfos} />
+      <Suivi onChange={rafraichirInfos} {carteId} />
     {:else if ecran === "documents"}
       <Documents />
     {:else}
       <Reglages {infos} />
     {/if}
+    {/key}
   </main>
 </div>
 
@@ -79,6 +108,10 @@
   .nav:hover { background: var(--neutre-pale); }
   .nav.actif { background: var(--accent-pale); color: var(--accent-fonce); }
   .compteur { color: var(--texte-doux); font-weight: 500; }
+  .pastille {
+    min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center;
+    justify-content: center; background: var(--alerte-fond); color: var(--alerte-texte); font-size: 12px; font-weight: 700;
+  }
   .version { margin: auto 0 0; padding: 16px 12px 0; font-size: 12px; color: var(--texte-doux); }
   main { flex: 1; min-width: 0; padding: 32px clamp(16px, 3vw, 40px); overflow-y: auto; }
 </style>

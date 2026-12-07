@@ -1,7 +1,7 @@
 //! Suivi des candidatures (tableau Kanban) : une candidature par offre suivie.
 
 use crate::{Db, Erreur, Resultat};
-use chrono::{NaiveDate, Utc};
+use chrono::{NaiveDate, NaiveDateTime, Utc};
 use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 use unioffre_core::{Candidature, Id, StatutCandidature, StatutOffre};
@@ -132,18 +132,39 @@ impl Db {
         Ok(())
     }
 
-    /// Modifie la date de candidature, le canal et la note.
+    /// Modifie la date de candidature, le canal, la note et la date d'entretien.
     pub fn completer_candidature(
         &self,
         id: Id,
         postulee_le: Option<NaiveDate>,
         canal: Option<&str>,
         note: Option<&str>,
+        entretien_le: Option<NaiveDateTime>,
     ) -> Resultat<()> {
         self.conn.execute(
-            "UPDATE candidatures SET postulee_le = ?2, canal = ?3, note = ?4, modifiee_le = ?5 \
-             WHERE id = ?1",
-            params![id, postulee_le, canal, note, Utc::now()],
+            "UPDATE candidatures SET postulee_le = ?2, canal = ?3, note = ?4, modifiee_le = ?5, \
+             entretien_le = ?6 WHERE id = ?1",
+            params![id, postulee_le, canal, note, Utc::now(), entretien_le],
+        )?;
+        Ok(())
+    }
+
+    /// Candidatures en cours (hors refusées et abandonnées).
+    pub fn compter_suivies(&self) -> Resultat<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM candidatures WHERE statut NOT IN ('refusee', 'abandonnee')",
+            [],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Note une relance faite `le` jour donné : la carte passe en « Relancée »
+    /// et le prochain rappel est repoussé d'une semaine.
+    pub fn noter_relance(&mut self, id: Id, le: NaiveDate) -> Resultat<()> {
+        self.deplacer_candidature(id, StatutCandidature::Relancee)?;
+        self.conn.execute(
+            "UPDATE candidatures SET relance_le = ?2 WHERE id = ?1",
+            params![id, le],
         )?;
         Ok(())
     }
@@ -162,7 +183,7 @@ impl Db {
                     c.relance_le, c.note, o.intitule, e.nom, o.lieu, \
                     (SELECT a.url FROM annonces a WHERE a.offre_id = o.id AND a.url IS NOT NULL \
                      ORDER BY a.id LIMIT 1), \
-                    json_extract(o.details, '$.url_candidature') \
+                    json_extract(o.details, '$.url_candidature'), c.entretien_le \
              FROM candidatures c JOIN offres o ON o.id = c.offre_id \
              LEFT JOIN employeurs e ON e.id = o.employeur_id \
              ORDER BY c.modifiee_le DESC, c.id DESC",
@@ -177,6 +198,7 @@ impl Db {
                 r.get::<_, Option<String>>(5)?,
                 r.get::<_, Option<NaiveDate>>(6)?,
                 r.get::<_, Option<String>>(7)?,
+                r.get::<_, Option<NaiveDateTime>>(13)?,
                 (
                     r.get::<_, String>(8)?,
                     r.get::<_, Option<String>>(9)?,
@@ -188,8 +210,18 @@ impl Db {
         })?;
         lignes
             .map(|l| {
-                let (id, offre_id, statut, postulee_le, annonce_id, canal, relance_le, note, o) =
-                    l?;
+                let (
+                    id,
+                    offre_id,
+                    statut,
+                    postulee_le,
+                    annonce_id,
+                    canal,
+                    relance_le,
+                    note,
+                    entretien_le,
+                    o,
+                ) = l?;
                 Ok(CarteSuivi {
                     candidature: Candidature {
                         id,
@@ -200,6 +232,7 @@ impl Db {
                         canal,
                         relance_le,
                         note,
+                        entretien_le,
                     },
                     intitule: o.0,
                     employeur: o.1,

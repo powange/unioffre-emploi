@@ -164,6 +164,10 @@
     <h2>Données</h2>
     <p class="doux">Tout reste sur ce PC, sans compte ni serveur. Le dossier peut être sauvegardé tel quel.</p>
     <p><code>{infos?.dossier_donnees ?? "—"}</code></p>
+    <p class="doux">
+      Une copie de la base est faite chaque jour au démarrage, dans le sous-dossier <code>sauvegardes</code> ; les 7 dernières sont gardées.
+      {#if infos?.derniere_sauvegarde}Dernière copie : {new Date(`${infos.derniere_sauvegarde}T12:00:00`).toLocaleDateString("fr-FR")}.{/if}
+    </p>
   </section>
 </div>
 

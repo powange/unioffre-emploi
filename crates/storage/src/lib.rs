@@ -3,11 +3,13 @@
 //! Un seul fichier `data.db` dans le dossier de données de l'utilisateur,
 //! sauvegardable tel quel. Les migrations sont appliquées à l'ouverture.
 
+mod a_faire;
 mod candidatures;
 mod import;
 mod offres;
 mod rapprochement;
 
+pub use a_faire::{AFaire, Rappel, SAUVEGARDES_GARDEES, sauvegardes};
 pub use candidatures::CarteSuivi;
 pub use import::{OffreSemblable, OffreVue, ResultatImport, SourceVue};
 
@@ -33,6 +35,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0003_suivi.sql"),
     include_str!("../migrations/0004_semblables.sql"),
     include_str!("../migrations/0005_distinctes.sql"),
+    include_str!("../migrations/0006_entretien.sql"),
 ];
 
 pub struct Db {
