@@ -7,6 +7,7 @@
     type OffreVue, type SourceVue, type StatutOffre,
   } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
+  import FicheOffre from "./FicheOffre.svelte";
   import ImportLien from "./ImportLien.svelte";
   import Modale from "./Modale.svelte";
   import type { AnnonceBrute } from "../lib/types";
@@ -27,7 +28,25 @@
     | { type: "saisie" }
     | { type: "edition"; id: number; annonce: AnnonceBrute; sources: SourceVue[]; n: number }
     | { type: "suppression"; id: number; intitule: string; employeur: string | null }
+    | { type: "fiche"; offre: OffreVue }
   >(null);
+
+  /** Ouvre la fiche de lecture de l'offre (relue en base pour être à jour). */
+  async function voir(id: number) {
+    try {
+      modale = { type: "fiche", offre: await api.lireOffre(id) };
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  /** Clic sur la carte, hors boutons, liens et listes : ouvre la fiche. */
+  function clicCarte(e: MouseEvent, id: number) {
+    const cible = e.target as HTMLElement;
+    if (cible.closest("button, a, select, input, label, textarea")) return;
+    if (window.getSelection()?.toString()) return; // sélection de texte en cours
+    void voir(id);
+  }
   let suppressionEnCours = $state(false);
 
   /** Supprime l'offre après confirmation (ses candidatures et annonces liées aussi). */
@@ -229,6 +248,21 @@
         />
       </Modale>
     {/key}
+  {:else if modale?.type === "fiche"}
+    {#key modale.offre.id}
+      <Modale titre={modale.offre.intitule} onFermer={() => (modale = null)}>
+        <FicheOffre
+          offre={modale.offre}
+          onModifier={() => modale?.type === "fiche" && modifier(modale.offre.id)}
+          onSuivre={async () => {
+            if (modale?.type !== "fiche") return;
+            const id = modale.offre.id;
+            await suivre(modale.offre);
+            await voir(id);
+          }}
+        />
+      </Modale>
+    {/key}
   {:else if modale?.type === "suppression"}
     <Modale titre="Supprimer l'offre ?" onFermer={() => (modale = null)}>
       <div class="confirmation">
@@ -264,9 +298,10 @@
   {:else}
     <ul class="liste">
       {#each offres as o (o.id)}
-        <li class="carte offre">
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+        <li class="carte offre" onclick={(e) => clicCarte(e, o.id)}>
           <div class="ligne">
-            <h2>{o.intitule}</h2>
+            <h2><button class="titre-offre" title="Voir le détail de l'offre" onclick={() => voir(o.id)}>{o.intitule}</button></h2>
             <span class="pastille" style:background={STATUTS[o.statut].fond} style:color={STATUTS[o.statut].texte}>
               {STATUTS[o.statut].libelle}
             </span>
@@ -358,7 +393,12 @@
   .boutons { display: flex; gap: 8px; flex-wrap: wrap; }
   .vide { color: var(--texte-doux); }
   .liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-  .offre { display: flex; flex-direction: column; gap: 8px; }
+  .offre { display: flex; flex-direction: column; gap: 8px; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+  .offre:hover { border-color: var(--accent); box-shadow: 0 2px 10px rgba(31, 91, 214, 0.12); }
+  .titre-offre {
+    all: unset; cursor: pointer; font: inherit; color: inherit; text-align: left;
+  }
+  .titre-offre:hover, .titre-offre:focus-visible { color: var(--accent-fonce); text-decoration: underline; }
   .ligne { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .details { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--texte-2); }
   .description {
