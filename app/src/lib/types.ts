@@ -139,3 +139,11 @@ export interface Cadre { x: number; y: number; largeur: number; hauteur: number 
 
 /** Page affichée dans le panneau de recherche (null quand il est fermé). */
 export type PageAffichee = { url: string; est_offre: boolean } | null;
+
+/** Services d'offres utilisables avec une clé d'API. */
+export type ServiceApi = "france_travail" | "adzuna" | "jooble";
+export interface EtatService {
+  service: ServiceApi;
+  champs: { champ: string; libelle: string; apercu: string | null }[];
+  complet: boolean;
+}

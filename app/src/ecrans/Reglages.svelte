@@ -5,6 +5,7 @@
   import { api, dansTauri } from "../lib/api";
   import { theme, type ChoixTheme } from "../lib/theme.svelte";
   import type { InfosApp, ReglagesNatifs } from "../lib/types";
+  import ClesApi from "./ClesApi.svelte";
 
   let { infos }: { infos: InfosApp | null } = $props();
 
@@ -156,6 +157,8 @@
     {#if effacement === "fait"}<p role="status">Cookies et connexions effacés : vous êtes déconnecté de toutes les plateformes.</p>{/if}
     {#if erreurNavigation}<p role="alert">Erreur : {erreurNavigation}</p>{/if}
   </section>
+
+  <ClesApi />
 
   <section class="carte bloc">
     <h2>Données</h2>

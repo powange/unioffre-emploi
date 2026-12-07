@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Cadre, LienRecherche, ReglagesNatifs, Source } from "./types";
+import type { Cadre, EtatService, LienRecherche, ReglagesNatifs, ServiceApi, Source } from "./types";
 import type { AnnonceBrute, Analyse, InfosApp, OffreVue, ResultatImport, StatutOffre } from "./types";
 
 /** Vrai quand l'interface tourne dans l'appli (et non dans un simple navigateur). */
@@ -24,6 +24,10 @@ export const api = {
   precedentNavigateur: () => invoke<void>("precedent_navigateur"),
   importerPageAffichee: () => invoke<void>("importer_page_affichee"),
   effacerDonneesNavigation: () => invoke<void>("effacer_donnees_navigation"),
+  etatCles: () => invoke<EtatService[]>("etat_cles"),
+  enregistrerCle: (service: ServiceApi, champ: string, valeur: string) =>
+    invoke<void>("enregistrer_cle", { service, champ, valeur }),
+  testerCle: (service: ServiceApi) => invoke<string>("tester_cle", { service }),
   logoPlateforme: (source: Source) => invoke<string | null>("logo_plateforme", { source }),
   sauvegarderAvantMaj: () => invoke<string>("sauvegarder_base"),
 };
