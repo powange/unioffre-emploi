@@ -28,6 +28,14 @@ const HOTE_ENVOI: &str = "unioffre-import.invalid";
 /// Boutons « Importer » posés sur les offres des pages du panneau.
 const SCRIPT: &str = include_str!("injecte.js");
 
+/// Ouvertures et fermetures du panneau, une à la fois : deux demandes
+/// rapprochées (double clic, fermeture puis réouverture) créaient sinon deux
+/// webviews du même nom (« a webview with label `navigateur` already exists »).
+static VERROU: std::sync::LazyLock<tauri::async_runtime::Mutex<()>> =
+    std::sync::LazyLock::new(|| tauri::async_runtime::Mutex::new(()));
+/// Numéro du panneau courant : le suivi d'adresse d'un panneau fermé s'arrête.
+static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Profil WebView2 propre au panneau : ses cookies et données de sites sont
 /// conservés d'un lancement à l'autre, à part de ceux de l'interface.
 const PROFIL: [u8; 16] = *b"unioffre-panneau";
@@ -70,29 +78,52 @@ pub async fn ouvrir_navigateur(app: AppHandle, url: String, cadre: Cadre) -> Res
     if !matches!(cible.scheme(), "https" | "http") {
         return Err("seuls les liens web sont acceptés".into());
     }
+    let _verrou = VERROU.lock().await;
     if let Some(w) = panneau(&app) {
-        w.navigate(cible).map_err(|e| e.to_string())?;
-        placer(&w, cadre)?;
-        return w.show().map_err(|e| e.to_string());
+        return reutiliser(&w, cible, cadre);
     }
     let fenetre = app
         .get_window(FENETRE)
         .ok_or("fenêtre principale introuvable")?;
-    fenetre
-        .add_child(
-            WebviewBuilder::new(LABEL, WebviewUrl::External(cible))
-                .profile_identifier(PROFIL)
-                .initialization_script(SCRIPT)
-                .on_navigation({
-                    let app = app.clone();
-                    move |url| intercepter(&app, url)
-                }),
-            LogicalPosition::new(cadre.x, cadre.y),
-            LogicalSize::new(cadre.largeur.max(1.0), cadre.hauteur.max(1.0)),
-        )
-        .map_err(|e| e.to_string())?;
-    suivre_adresse(app);
-    Ok(())
+    let cree = fenetre.add_child(
+        WebviewBuilder::new(LABEL, WebviewUrl::External(cible.clone()))
+            .profile_identifier(PROFIL)
+            .initialization_script(SCRIPT)
+            .on_navigation({
+                let app = app.clone();
+                move |url| intercepter(&app, url)
+            }),
+        LogicalPosition::new(cadre.x, cadre.y),
+        LogicalSize::new(cadre.largeur.max(1.0), cadre.hauteur.max(1.0)),
+    );
+    match cree {
+        Ok(_) => {
+            suivre_adresse(app);
+            Ok(())
+        }
+        // Le panneau existe déjà (créé entre-temps) : on le réutilise.
+        Err(e) => match panneau(&app) {
+            Some(w) => reutiliser(&w, cible, cadre),
+            None => Err(e.to_string()),
+        },
+    }
+}
+
+fn reutiliser(w: &Webview, cible: tauri::Url, cadre: Cadre) -> Result<(), String> {
+    w.navigate(cible).map_err(|e| e.to_string())?;
+    placer(w, cadre)?;
+    w.show().map_err(|e| e.to_string())
+}
+
+/// Attend que le panneau fermé ait disparu (la fermeture est différée), pour
+/// qu'une réouverture immédiate crée bien un nouveau panneau.
+async fn attendre_disparition(app: &AppHandle) {
+    for _ in 0..40 {
+        if panneau(app).is_none() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
 }
 
 /// Replace le panneau (redimensionnement, défilement) et l'affiche.
@@ -117,13 +148,15 @@ pub async fn masquer_navigateur(app: AppHandle) -> Result<(), String> {
 /// Ferme le panneau (les connexions sont gardées au préalable).
 #[tauri::command]
 pub async fn fermer_navigateur(app: AppHandle) -> Result<(), String> {
-    match panneau(&app) {
-        Some(w) => {
-            garder_connexions(&app, &w);
-            w.close().map_err(|e| e.to_string())
-        }
-        None => Ok(()),
-    }
+    let _verrou = VERROU.lock().await;
+    let Some(w) = panneau(&app) else {
+        return Ok(());
+    };
+    garder_connexions(&app, &w);
+    GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    w.close().map_err(|e| e.to_string())?;
+    attendre_disparition(&app).await;
+    Ok(())
 }
 
 /// Efface cookies, connexions et données de sites du panneau.
@@ -367,11 +400,15 @@ pub async fn precedent_navigateur(app: AppHandle) -> Result<(), String> {
 /// JavaScript des sites, qui ne déclenchent pas de navigation) et prévient
 /// l'interface à chaque changement.
 fn suivre_adresse(app: AppHandle) {
+    let generation = GENERATION.load(std::sync::atomic::Ordering::SeqCst);
     std::thread::spawn(move || {
         let mut derniere = String::new();
         let mut tour: u32 = 0;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(700));
+            if GENERATION.load(std::sync::atomic::Ordering::SeqCst) != generation {
+                break;
+            }
             let Some(w) = panneau(&app) else {
                 let _ = app.emit(EVENEMENT, None::<PageAffichee>);
                 break;
