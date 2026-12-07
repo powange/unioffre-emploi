@@ -1,0 +1,221 @@
+//! Lecture du bloc schema.org `JobPosting` (JSON-LD) d'une page d'offre.
+//!
+//! Beaucoup de sites carrière l'intègrent pour Google for Jobs : c'est la
+//! façon la plus fiable de lire une offre importée par URL.
+
+use crate::{AnnonceBrute, source_depuis_url};
+use chrono::NaiveDate;
+use scraper::{Html, Selector};
+use serde_json::Value;
+use unioffre_core::{Contrat, Salaire, Teletravail};
+
+/// Extrait la première annonce `JobPosting` d'une page HTML, si elle existe.
+pub fn extraire(html: &str, url: Option<&str>) -> Option<AnnonceBrute> {
+    let doc = Html::parse_document(html);
+    let sel = Selector::parse(r#"script[type="application/ld+json"]"#).expect("sélecteur valide");
+    doc.select(&sel)
+        .filter_map(|s| serde_json::from_str::<Value>(&s.text().collect::<String>()).ok())
+        .find_map(|v| trouver_jobposting(&v).cloned())
+        .map(|jp| convertir(&jp, url))
+}
+
+fn est_jobposting(v: &Value) -> bool {
+    match v.get("@type") {
+        Some(Value::String(t)) => t == "JobPosting",
+        Some(Value::Array(ts)) => ts.iter().any(|t| t == "JobPosting"),
+        _ => false,
+    }
+}
+
+fn trouver_jobposting(v: &Value) -> Option<&Value> {
+    match v {
+        Value::Array(items) => items.iter().find_map(trouver_jobposting),
+        Value::Object(_) if est_jobposting(v) => Some(v),
+        Value::Object(o) => o.get("@graph").and_then(trouver_jobposting),
+        _ => None,
+    }
+}
+
+fn texte(v: Option<&Value>) -> Option<String> {
+    match v? {
+        Value::String(s) => Some(s.trim().to_owned()).filter(|s| !s.is_empty()),
+        Value::Number(n) => Some(n.to_string()),
+        Value::Object(o) => texte(o.get("name").or_else(|| o.get("value"))),
+        Value::Array(a) => texte(a.first()),
+        _ => None,
+    }
+}
+
+/// `identifier` est un PropertyValue : la valeur prime sur le nom.
+fn identifiant(v: Option<&Value>) -> Option<String> {
+    match v? {
+        Value::Object(o) => texte(o.get("value")),
+        autre => texte(Some(autre)),
+    }
+}
+
+fn nombre(v: Option<&Value>) -> Option<f64> {
+    match v? {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) => s
+            .replace([' ', '\u{a0}'], "")
+            .replace(',', ".")
+            .parse()
+            .ok(),
+        _ => None,
+    }
+}
+
+fn contrat(v: Option<&Value>) -> Option<Contrat> {
+    let valeurs: Vec<String> = match v? {
+        Value::Array(a) => a.iter().filter_map(|x| texte(Some(x))).collect(),
+        autre => texte(Some(autre)).into_iter().collect(),
+    };
+    valeurs
+        .iter()
+        .find_map(|t| match t.to_ascii_uppercase().as_str() {
+            "FULL_TIME" | "PERMANENT" | "CDI" => Some(Contrat::Cdi),
+            "TEMPORARY" | "CDD" => Some(Contrat::Cdd),
+            "INTERN" | "STAGE" => Some(Contrat::Stage),
+            "CONTRACTOR" | "FREELANCE" => Some(Contrat::Freelance),
+            "APPRENTICESHIP" | "ALTERNANCE" => Some(Contrat::Alternance),
+            "INTERIM" => Some(Contrat::Interim),
+            _ => None,
+        })
+}
+
+/// Convertit une fourchette `baseSalary` en salaire annuel brut.
+fn salaire(v: Option<&Value>) -> Option<Salaire> {
+    let base = v?;
+    let valeur = base.get("value").unwrap_or(base);
+    let unite = texte(valeur.get("unitText").or_else(|| base.get("unitText")))
+        .unwrap_or_else(|| "YEAR".into())
+        .to_ascii_uppercase();
+    let facteur = match unite.as_str() {
+        "MONTH" => 12.0,
+        "HOUR" => 1607.0, // durée légale annuelle en France
+        "DAY" => 218.0,
+        "WEEK" => 52.0,
+        _ => 1.0,
+    };
+    let annuel = |x: f64| (x * facteur).round() as u32;
+    let min = nombre(valeur.get("minValue")).or_else(|| nombre(valeur.get("value")));
+    let max = nombre(valeur.get("maxValue"));
+    if min.is_none() && max.is_none() {
+        return nombre(Some(valeur)).map(|x| Salaire {
+            min: Some(annuel(x)),
+            max: None,
+        });
+    }
+    Some(Salaire {
+        min: min.map(annuel),
+        max: max.map(annuel),
+    })
+}
+
+fn date(v: Option<&Value>) -> Option<NaiveDate> {
+    let s = texte(v)?;
+    NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok()
+}
+
+/// Supprime les balises HTML d'une description, en gardant les sauts de ligne.
+pub fn html_vers_texte(html: &str) -> String {
+    let fragment = Html::parse_fragment(&html.replace("<br", "\n<br").replace("</p>", "</p>\n"));
+    let brut: String = fragment.root_element().text().collect();
+    brut.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn convertir(jp: &Value, url: Option<&str>) -> AnnonceBrute {
+    let org = jp.get("hiringOrganization");
+    let lieu = jp
+        .get("jobLocation")
+        .map(|l| {
+            if let Value::Array(a) = l {
+                a.first().unwrap_or(l)
+            } else {
+                l
+            }
+        })
+        .and_then(|l| l.get("address"));
+    let ville = lieu.and_then(|a| texte(a.get("addressLocality")));
+    let code_postal = lieu.and_then(|a| texte(a.get("postalCode")));
+    let teletravail = match texte(jp.get("jobLocationType")).as_deref() {
+        Some("TELECOMMUTE") => Some(Teletravail::Total),
+        _ => None,
+    };
+    AnnonceBrute {
+        source: url.map(source_depuis_url),
+        id_source: identifiant(jp.get("identifier")),
+        url: url.map(str::to_owned).or_else(|| texte(jp.get("url"))),
+        url_candidature: (jp.get("directApply") == Some(&Value::Bool(true)))
+            .then(|| texte(jp.get("url")))
+            .flatten(),
+        reference: identifiant(jp.get("identifier")),
+        intitule: texte(jp.get("title")).unwrap_or_default(),
+        employeur_nom: org.and_then(|o| texte(Some(o))),
+        employeur_site: org.and_then(|o| texte(o.get("sameAs").or_else(|| o.get("url")))),
+        lieu: match (&ville, &code_postal) {
+            (Some(v), Some(cp)) => Some(format!("{v} ({})", cp.get(..2).unwrap_or(cp))),
+            (Some(v), None) => Some(v.clone()),
+            _ => None,
+        },
+        code_postal,
+        contrat: contrat(jp.get("employmentType")),
+        teletravail,
+        salaire: salaire(jp.get("baseSalary")),
+        description: texte(jp.get("description")).map(|d| html_vers_texte(&d)),
+        publiee_le: date(jp.get("datePosted")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use unioffre_core::Source;
+
+    const PAGE: &str = include_str!("../tests/fixtures/offre_jobposting.html");
+
+    #[test]
+    fn extrait_une_offre_complete() {
+        let a = extraire(PAGE, Some("https://nordlys.fr/carrieres/dev-rust")).unwrap();
+        assert_eq!(a.intitule, "Développeur Rust (H/F)");
+        assert_eq!(a.employeur_nom.as_deref(), Some("Nordlys Logiciels"));
+        assert_eq!(a.lieu.as_deref(), Some("Lyon (69)"));
+        assert_eq!(a.contrat, Some(Contrat::Cdi));
+        assert_eq!(
+            a.salaire,
+            Some(Salaire {
+                min: Some(48_000),
+                max: Some(58_000)
+            })
+        );
+        assert_eq!(a.publiee_le, NaiveDate::from_ymd_opt(2026, 11, 28));
+        assert_eq!(a.source, Some(Source::SiteEmployeur));
+        assert_eq!(a.reference.as_deref(), Some("2026-114"));
+        let d = a.description.unwrap();
+        assert!(d.starts_with("Au sein d'une équipe"), "{d:?}");
+        assert!(!d.contains('<'));
+    }
+
+    #[test]
+    fn graph_et_salaire_mensuel() {
+        let html = r#"<script type="application/ld+json">{"@context":"https://schema.org",
+          "@graph":[{"@type":"WebPage"},{"@type":"JobPosting","title":"Comptable",
+          "employmentType":["TEMPORARY"],
+          "baseSalary":{"@type":"MonetaryAmount","currency":"EUR",
+            "value":{"@type":"QuantitativeValue","value":2500,"unitText":"MONTH"}}}]}</script>"#;
+        let a = extraire(html, None).unwrap();
+        assert_eq!(a.intitule, "Comptable");
+        assert_eq!(a.contrat, Some(Contrat::Cdd));
+        assert_eq!(a.salaire.unwrap().min, Some(30_000));
+    }
+
+    #[test]
+    fn page_sans_jobposting() {
+        assert!(extraire("<html><body>Rien</body></html>", None).is_none());
+    }
+}

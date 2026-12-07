@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "app/src-tauri"]
+default-members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/powange/unioffre-emploi"
+authors = ["Pierre"]
+
+[workspace.dependencies]
+unioffre-core = { path = "crates/core" }
+unioffre-dedup = { path = "crates/dedup" }
+unioffre-storage = { path = "crates/storage" }
+unioffre-sources = { path = "crates/sources" }
+unioffre-enrich = { path = "crates/enrich" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+chrono = { version = "0.4", default-features = false, features = ["serde", "clock", "std"] }
+rusqlite = { version = "0.43", features = ["bundled", "chrono", "serde_json"] }
+unicode-normalization = "0.1"
+scraper = "0.24"
+url = { version = "2", features = ["serde"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

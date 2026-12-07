@@ -1,0 +1,15 @@
+{
+  "results": [
+    {
+      "siren": "123456789",
+      "nom_complet": "NORDLYS LOGICIELS",
+      "activite_principale": "62.01Z",
+      "tranche_effectif_salarie": "12",
+      "siege": { "siret": "12345678900017", "adresse": "12 RUE DE LA REPUBLIQUE 69002 LYON" },
+      "champ_ignore": true
+    }
+  ],
+  "total_results": 1,
+  "page": 1,
+  "per_page": 5
+}

@@ -1,0 +1,15 @@
+[package]
+name = "unioffre-core"
+description = "Types métier d'Unioffre Emploi : offres, annonces, employeurs, candidatures."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
