@@ -76,6 +76,11 @@
     {#if navigateur.page?.est_offre}
       <button class="bouton petit" onclick={() => navigateur.importerAffichee()}>Importer cette offre</button>
     {/if}
+    {#if navigateur.derniere}
+      <span class="importee" role="status">
+        {navigateur.derniere.deja_importee ? "Déjà dans vos offres" : "Importée"} : {navigateur.derniere.intitule}
+      </span>
+    {/if}
     <span class="espace"></span>
     <button
       class="bouton secondaire petit"
@@ -94,6 +99,10 @@
   .barre { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .titre { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; padding: 0 4px; }
   .espace { flex: 1; }
+  .importee {
+    max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 13px; color: var(--succes-texte); background: var(--succes-fond); padding: 4px 10px; border-radius: 999px;
+  }
   .petit { height: 32px; padding: 0 12px; font-size: 13px; }
   .zone {
     flex: 1; min-height: 0; border-radius: var(--rayon); background: var(--neutre-pale);

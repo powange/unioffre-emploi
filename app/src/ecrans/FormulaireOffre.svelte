@@ -1,7 +1,10 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { api } from "../lib/api";
-  import { CONTRATS, SOURCES, TELETRAVAIL, annonceVide, type AnnonceBrute, type Contrat, type Teletravail } from "../lib/types";
+  import {
+    CONTRATS, SOURCES, TELETRAVAIL, annonceVide, detailsVides,
+    type AnnonceBrute, type Contrat, type DetailsOffre, type Teletravail,
+  } from "../lib/types";
 
   let {
     initial = annonceVide(),
@@ -19,6 +22,38 @@
   let salaireMin = $state<number | null>(depart.salaire?.min ?? null);
   let salaireMax = $state<number | null>(depart.salaire?.max ?? null);
   let description = $state(depart.description ?? "");
+  let publieeLe = $state(depart.publiee_le ?? "");
+  // Champs complémentaires, tous en texte (les dates au format AAAA-MM-JJ).
+  const d0: DetailsOffre = { ...detailsVides(), ...(depart.details ?? {}) };
+  d0.url_candidature ??= depart.url_candidature;
+  d0.employeur_site ??= depart.employeur_site;
+  d0.numero ??= depart.reference;
+  let details = $state<Record<keyof DetailsOffre, string>>(
+    Object.fromEntries(Object.entries(d0).map(([k, v]) => [k, v ?? ""])) as Record<keyof DetailsOffre, string>,
+  );
+  const nbDetails = Object.values(d0).filter((v) => v).length;
+  let plus = $state(nbDetails > 0);
+
+  type Champ = { cle: keyof DetailsOffre; libelle: string; type?: string; large?: boolean; multi?: boolean; aide?: string };
+  const POSTE: Champ[] = [
+    { cle: "numero", libelle: "Numéro de l'offre" },
+    { cle: "metier", libelle: "Métier" },
+    { cle: "code_rome", libelle: "Code ROME", aide: "ex. M1805" },
+    { cle: "experience", libelle: "Expérience demandée", aide: "ex. 2 ans" },
+    { cle: "qualification", libelle: "Qualification / diplôme", aide: "ex. Cadre, Bac+5" },
+    { cle: "duree_travail", libelle: "Durée du travail", aide: "ex. 35H/semaine" },
+    { cle: "salaire_texte", libelle: "Salaire affiché", aide: "ex. À négocier" },
+    { cle: "mise_a_jour_le", libelle: "Mise à jour le", type: "date" },
+    { cle: "limite_le", libelle: "Candidater avant le", type: "date" },
+    { cle: "url_candidature", libelle: "Lien pour postuler", type: "url", large: true },
+    { cle: "competences", libelle: "Compétences", large: true, multi: true },
+  ];
+  const EMPLOYEUR: Champ[] = [
+    { cle: "employeur_site", libelle: "Site web", type: "url" },
+    { cle: "employeur_secteur", libelle: "Secteur d'activité" },
+    { cle: "employeur_effectif", libelle: "Taille", aide: "ex. 50 à 99 salariés" },
+    { cle: "employeur_description", libelle: "Présentation de l'employeur", large: true, multi: true },
+  ];
   let envoi = $state(false);
   let erreur = $state<string | null>(null);
 
@@ -42,6 +77,11 @@
         teletravail: teletravail || null,
         salaire: min == null && max == null ? null : { min, max },
         description: texte(description),
+        publiee_le: texte(publieeLe),
+        url_candidature: texte(details.url_candidature),
+        employeur_site: texte(details.employeur_site),
+        reference: texte(details.numero),
+        details: Object.fromEntries(Object.entries(details).map(([k, v]) => [k, texte(v)])) as unknown as DetailsOffre,
       });
       onEnregistree(r.offre_id, r.deja_importee);
     } catch (err) {
@@ -79,8 +119,28 @@
     </label>
     <label class="champ">Salaire min (€/an brut)<input type="number" min="0" step="1000" bind:value={salaireMin} /></label>
     <label class="champ">Salaire max (€/an brut)<input type="number" min="0" step="1000" bind:value={salaireMax} /></label>
+    <label class="champ">Publiée le<input type="date" bind:value={publieeLe} /></label>
     <label class="champ large">Description<textarea bind:value={description}></textarea></label>
   </div>
+  <details class="plus" bind:open={plus}>
+    <summary>Détails du poste et de l'employeur{nbDetails ? ` (${nbDetails} renseignés)` : ""}</summary>
+    {#snippet champs(liste: Champ[])}
+      {#each liste as c (c.cle)}
+        <label class="champ" class:large={c.large}>
+          {c.libelle}
+          {#if c.multi}
+            <textarea class="court" bind:value={details[c.cle]}></textarea>
+          {:else}
+            <input type={c.type ?? "text"} placeholder={c.aide ?? ""} bind:value={details[c.cle]} />
+          {/if}
+        </label>
+      {/each}
+    {/snippet}
+    <h3>Poste</h3>
+    <div class="grille">{@render champs(POSTE)}</div>
+    <h3>Employeur</h3>
+    <div class="grille">{@render champs(EMPLOYEUR)}</div>
+  </details>
   {#if erreur}<p role="alert">Erreur : {erreur}</p>{/if}
   <div><button class="bouton" disabled={envoi || !intitule.trim()}>Enregistrer</button></div>
 </form>
@@ -90,4 +150,8 @@
   .entete { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
   .large { grid-column: 1 / -1; }
+  .plus { display: flex; flex-direction: column; gap: 12px; }
+  .plus summary { cursor: pointer; font-weight: 600; color: var(--accent-fonce); }
+  .plus h3 { margin: 16px 0 8px; font-size: 14px; color: var(--texte-2); }
+  .court { min-height: 80px; }
 </style>

@@ -165,7 +165,7 @@
 </div>
 
 <style>
-  .ecran { display: flex; flex-direction: column; gap: 20px; max-width: 1080px; }
+  .ecran { display: flex; flex-direction: column; gap: 20px; width: 100%; }
   .bloc { display: flex; flex-direction: column; gap: 8px; }
   .bloc p { margin: 0; }
   .doux { color: var(--texte-doux); }

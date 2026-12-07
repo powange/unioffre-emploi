@@ -1,7 +1,7 @@
 use crate::{Db, Erreur, Resultat};
 use chrono::{DateTime, NaiveDate, Utc};
 use rusqlite::{Connection, OptionalExtension, Row, params};
-use unioffre_core::{Contrat, Id, Offre, Salaire, StatutOffre, Teletravail};
+use unioffre_core::{Contrat, DetailsOffre, Id, Offre, Salaire, StatutOffre, Teletravail};
 use unioffre_dedup::normalise_employeur;
 
 /// Données saisies pour créer une offre (saisie ou import manuel).
@@ -16,11 +16,12 @@ pub struct NouvelleOffre {
     pub salaire: Option<Salaire>,
     pub description: Option<String>,
     pub publiee_le: Option<NaiveDate>,
+    pub details: DetailsOffre,
 }
 
 const COLONNES: &str = "id, intitule, employeur_id, employeur_masque, lieu, code_commune, \
     contrat, teletravail, salaire_min, salaire_max, description, publiee_le, statut, note, \
-    creee_le, modifiee_le";
+    creee_le, modifiee_le, details";
 
 fn parse_opt<T: std::str::FromStr>(v: Option<String>) -> Resultat<Option<T>>
 where
@@ -48,6 +49,10 @@ fn ligne_vers_offre(r: &Row<'_>) -> rusqlite::Result<(Offre, [Option<String>; 3]
         }),
         description: r.get(10)?,
         publiee_le: r.get(11)?,
+        details: r
+            .get::<_, Option<String>>(16)?
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default(),
         statut: StatutOffre::Nouvelle,
         note: r.get(13)?,
         creee_le: r.get::<_, DateTime<Utc>>(14)?,
@@ -69,8 +74,8 @@ pub(crate) fn creer_offre(conn: &Connection, n: &NouvelleOffre) -> Resultat<Id> 
     let maintenant = Utc::now();
     conn.execute(
         "INSERT INTO offres (intitule, employeur_id, lieu, contrat, teletravail, \
-         salaire_min, salaire_max, description, publiee_le, creee_le, modifiee_le) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
+         salaire_min, salaire_max, description, publiee_le, creee_le, modifiee_le, details) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11)",
         params![
             n.intitule,
             n.employeur_id,
@@ -82,6 +87,10 @@ pub(crate) fn creer_offre(conn: &Connection, n: &NouvelleOffre) -> Resultat<Id> 
             n.description,
             n.publiee_le,
             maintenant,
+            (n.details != DetailsOffre::default())
+                .then(|| serde_json::to_string(&n.details))
+                .transpose()
+                .map_err(|e| Erreur::Valeur(e.to_string()))?,
         ],
     )?;
     let id = conn.last_insert_rowid();

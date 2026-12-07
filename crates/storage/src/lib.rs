@@ -24,7 +24,10 @@ pub enum Erreur {
 pub type Resultat<T> = Result<T, Erreur>;
 
 /// Migrations, dans l'ordre. L'index + 1 est stocké dans `PRAGMA user_version`.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_initial.sql"),
+    include_str!("../migrations/0002_details.sql"),
+];
 
 pub struct Db {
     pub(crate) conn: Connection,
@@ -99,7 +102,7 @@ mod tests {
         let chemin = dir.join("data.db");
         drop(Db::ouvrir(&chemin).unwrap());
         let db = Db::ouvrir(&chemin).unwrap();
-        assert_eq!(db.version_schema().unwrap(), 1);
+        assert_eq!(db.version_schema().unwrap(), MIGRATIONS.len() as u32);
         let sauvegarde = dir.join("data.backup.db");
         db.sauvegarder(&sauvegarde).unwrap();
         assert!(sauvegarde.exists());

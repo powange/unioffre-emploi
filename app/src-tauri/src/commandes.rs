@@ -180,6 +180,7 @@ pub fn creer_offre(offre: OffreSaisie, etat: State<'_, Etat>) -> Resultat<Id> {
         salaire,
         description: offre.description,
         publiee_le: None,
+        details: Default::default(),
     })?)
 }
 

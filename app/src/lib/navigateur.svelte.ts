@@ -2,7 +2,10 @@
 // recherche fédérée, le panneau lui-même et l'import d'offre.
 import { listen } from "@tauri-apps/api/event";
 import { api, dansTauri } from "./api";
-import type { PageAffichee, Source } from "./types";
+import type { AnnonceBrute, PageAffichee, Source } from "./types";
+
+/** Offre enregistrée d'un clic depuis le panneau. */
+export interface Importee { intitule: string; employeur: string | null; deja_importee: boolean }
 
 let compteur = 0;
 
@@ -15,14 +18,24 @@ class Navigateur {
   demande = $state<{ url: string; n: number } | null>(null);
   /** Page affichée dans le panneau, signalée par l'appli. */
   page = $state<PageAffichee>(null);
-  /** Offre à importer depuis la barre du panneau ; `n` change à chaque clic. */
-  aImporter = $state<{ url: string; n: number } | null>(null);
+  /** Dernière offre importée d'un clic (affichée dans la barre du panneau). */
+  derniere = $state<Importee | null>(null);
+  /** Nombre d'imports, pour rafraîchir la liste des offres. */
+  imports = $state(0);
+  /** Offre illisible à compléter dans le formulaire ; `n` change à chaque envoi. */
+  aVerifier = $state<{ annonce: AnnonceBrute; n: number } | null>(null);
 
   /** Numéro de la dernière demande chargée dans le panneau (non réactif). */
   chargee = 0;
 
   constructor() {
-    if (dansTauri) void listen<PageAffichee>("navigateur-url", (e) => (this.page = e.payload));
+    if (!dansTauri) return;
+    void listen<PageAffichee>("navigateur-url", (e) => (this.page = e.payload));
+    void listen<Importee>("offre-importee", (e) => {
+      this.derniere = e.payload;
+      this.imports++;
+    });
+    void listen<AnnonceBrute>("offre-a-verifier", (e) => (this.aVerifier = { annonce: e.payload, n: ++compteur }));
   }
 
   ouvrir(url: string, source: Source) {
@@ -32,7 +45,7 @@ class Navigateur {
   }
 
   importerAffichee() {
-    if (this.page?.est_offre) this.aImporter = { url: this.page.url, n: ++compteur };
+    void api.importerPageAffichee();
   }
 
   fermer() {

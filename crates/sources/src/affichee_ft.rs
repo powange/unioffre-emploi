@@ -18,6 +18,39 @@ const SECTIONS: &[&str] = &[
     "langue",
 ];
 
+/// Bas du volet (pagination, bouton « Fermer ») : pas du contenu.
+fn est_pied(l: &str) -> bool {
+    let b = normalise(l);
+    b == "fermer"
+        || b.split('/')
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+}
+
+const MOIS: [&str; 12] = [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+];
+
+/// « 04 décembre 2026 » → date.
+fn date_francaise(t: &str) -> Option<chrono::NaiveDate> {
+    let mut m = t.split_whitespace();
+    let jour = m.next()?.parse().ok()?;
+    let nom = m.next()?.to_lowercase();
+    let mois = MOIS.iter().position(|x| *x == nom)? as u32 + 1;
+    let annee = m.next()?.parse().ok()?;
+    chrono::NaiveDate::from_ymd_opt(annee, mois, jour)
+}
+
 fn normalise(l: &str) -> String {
     l.trim().replace('’', "'").to_lowercase()
 }
@@ -113,26 +146,43 @@ pub fn analyser(texte: &str, titre: &str) -> AnnonceBrute {
         a.salaire = salaire_france_travail(&format!("Salaire : {s}")).or(a.salaire);
     }
 
-    let mut complements = Vec::new();
-    for (lib, cle) in [
-        ("Expérience", "Expérience"),
-        ("Qualification", "Qualification"),
-        ("Contrat", "Contrat"),
-        ("Durée du travail", "Durée du travail"),
-        ("Intitulé métier", "Métier"),
-    ] {
-        if let Some(v) = valeur(&lignes, lib) {
-            complements.push(format!("{cle} : {v}"));
+    let d = &mut a.details;
+    d.experience = valeur(&lignes, "Expérience");
+    d.qualification = valeur(&lignes, "Qualification");
+    d.duree_travail =
+        valeur(&lignes, "Durée du travail").or_else(|| valeur(&lignes, "Durée hebdomadaire"));
+    d.salaire_texte = salaire.filter(|_| a.salaire.is_none());
+    if let Some(m) = valeur(&lignes, "Intitulé métier") {
+        // « Développeur / Développeuse informatique (M1805) »
+        if let Some((libelle, code)) = m.trim_end_matches(')').rsplit_once(" (")
+            && code.len() == 5
+        {
+            d.metier = Some(libelle.trim().to_owned());
+            d.code_rome = Some(code.to_owned());
+        } else {
+            d.metier = Some(m);
         }
     }
-    if let Some(s) = salaire {
-        complements.push(format!("Salaire : {s}"));
+    d.numero = lignes.iter().find_map(|l| {
+        let b = normalise(l);
+        b.strip_prefix("offre n°").map(|n| n.trim().to_uppercase())
+    });
+    d.mise_a_jour_le = lignes.iter().find_map(|l| {
+        normalise(l)
+            .strip_prefix("actualisée le")
+            .and_then(|t| date_francaise(t.trim()))
+    });
+    // L'employeur : nom puis présentation, jusqu'à la section suivante.
+    if let Some(i) = lignes.iter().position(|l| normalise(l) == "l'employeur") {
+        let presentation: Vec<&str> = lignes
+            .iter()
+            .skip(i + 2)
+            .take_while(|l| !SECTIONS.contains(&normalise(l).as_str()) && !est_pied(l))
+            .map(String::as_str)
+            .collect();
+        d.employeur_description = Some(presentation.join("\n")).filter(|p| !p.is_empty());
     }
-    let mut description = descriptif.join("\n");
-    if !complements.is_empty() {
-        description.push_str("\n\n");
-        description.push_str(&complements.join("\n"));
-    }
+    let description = descriptif.join("\n");
     a.description = Some(description.trim().to_owned()).filter(|d| !d.is_empty());
     a
 }
@@ -156,10 +206,26 @@ mod tests {
         assert!(d.contains("\n* Automatisation avec Ansible."), "{d}");
         assert!(!d.contains("\\n"), "{d}");
         assert!(!d.contains("Mappy"), "{d}");
-        assert!(d.contains("Expérience : 2 An(s)"), "{d}");
-        assert!(d.contains("Qualification : Cadre"), "{d}");
-        assert!(d.contains("Salaire : A négocier"), "{d}");
         assert!(!d.contains("RHODANIENNE"), "{d}");
+        assert!(!d.contains("Profil souhaité"), "{d}");
+        let x = &a.details;
+        assert_eq!(x.experience.as_deref(), Some("2 An(s)"));
+        assert_eq!(x.qualification.as_deref(), Some("Cadre"));
+        assert_eq!(x.salaire_texte.as_deref(), Some("A négocier"));
+        assert_eq!(
+            x.metier.as_deref(),
+            Some("Développeur / Développeuse informatique")
+        );
+        assert_eq!(x.code_rome.as_deref(), Some("M1805"));
+        assert_eq!(x.numero.as_deref(), Some("9465104"));
+        assert_eq!(
+            x.mise_a_jour_le,
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 4)
+        );
+        assert_eq!(
+            x.employeur_description.as_deref(),
+            Some("Chef d'orchestre du transport international")
+        );
     }
 
     #[test]

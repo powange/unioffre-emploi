@@ -80,5 +80,5 @@
   .nav.actif { background: var(--accent-pale); color: var(--accent-fonce); }
   .compteur { color: var(--texte-doux); font-weight: 500; }
   .version { margin: auto 0 0; padding: 16px 12px 0; font-size: 12px; color: var(--texte-doux); }
-  main { flex: 1; min-width: 0; padding: 32px 40px; overflow-y: auto; }
+  main { flex: 1; min-width: 0; padding: 32px clamp(16px, 3vw, 40px); overflow-y: auto; }
 </style>

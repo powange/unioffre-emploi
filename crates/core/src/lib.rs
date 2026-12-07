@@ -30,6 +30,9 @@ pub struct Offre {
     pub salaire: Option<Salaire>,
     pub description: Option<String>,
     pub publiee_le: Option<NaiveDate>,
+    /// Informations complémentaires publiées par les plateformes.
+    #[serde(default)]
+    pub details: DetailsOffre,
     pub statut: StatutOffre,
     pub note: Option<String>,
     pub creee_le: DateTime<Utc>,
@@ -87,6 +90,72 @@ pub struct AnnonceBrute {
     pub salaire: Option<Salaire>,
     pub description: Option<String>,
     pub publiee_le: Option<NaiveDate>,
+    /// Informations complémentaires (expérience, métier, employeur…).
+    #[serde(default)]
+    pub details: DetailsOffre,
+}
+
+/// Informations complémentaires d'une offre, telles que publiées par les
+/// plateformes. Tous les champs sont facultatifs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DetailsOffre {
+    /// Numéro de l'offre chez la plateforme (affiché aux candidats).
+    pub numero: Option<String>,
+    /// Date de dernière mise à jour de l'annonce.
+    pub mise_a_jour_le: Option<NaiveDate>,
+    /// Date limite de candidature.
+    pub limite_le: Option<NaiveDate>,
+    /// Expérience demandée (« 2 ans », « Débutant accepté »…).
+    pub experience: Option<String>,
+    /// Qualification ou niveau d'études (« Cadre », « Bac+5 »…).
+    pub qualification: Option<String>,
+    /// Métier de référence (ex. « Développeur / Développeuse informatique »).
+    pub metier: Option<String>,
+    /// Code ROME du métier (ex. « M1805 »).
+    pub code_rome: Option<String>,
+    /// Durée du travail (« 35H/semaine », « Temps partiel »…).
+    pub duree_travail: Option<String>,
+    /// Salaire tel qu'affiché quand il n'est pas chiffré (« À négocier »).
+    pub salaire_texte: Option<String>,
+    /// Compétences demandées, une par ligne.
+    pub competences: Option<String>,
+    /// Lien pour postuler.
+    pub url_candidature: Option<String>,
+    /// Présentation de l'employeur.
+    pub employeur_description: Option<String>,
+    /// Site web de l'employeur.
+    pub employeur_site: Option<String>,
+    /// Secteur d'activité de l'employeur.
+    pub employeur_secteur: Option<String>,
+    /// Taille de l'entreprise (« 50 à 99 salariés »).
+    pub employeur_effectif: Option<String>,
+}
+
+impl DetailsOffre {
+    /// Complète les champs vides avec ceux de `autre`.
+    pub fn completer(&mut self, autre: &DetailsOffre) {
+        macro_rules! c {
+            ($($champ:ident),+) => { $( if self.$champ.is_none() { self.$champ = autre.$champ.clone(); } )+ };
+        }
+        c!(
+            numero,
+            mise_a_jour_le,
+            limite_le,
+            experience,
+            qualification,
+            metier,
+            code_rome,
+            duree_travail,
+            salaire_texte,
+            competences,
+            url_candidature,
+            employeur_description,
+            employeur_site,
+            employeur_secteur,
+            employeur_effectif
+        );
+    }
 }
 
 /// Fourchette de salaire annuel brut, en euros.
