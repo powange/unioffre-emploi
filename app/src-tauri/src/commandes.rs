@@ -105,7 +105,7 @@ pub async fn analyser_url(url: String, etat: State<'_, Etat>) -> Resultat<Analys
     }
 }
 
-async fn telecharger(url: &str) -> Result<String, String> {
+pub(crate) async fn telecharger(url: &str) -> Result<String, String> {
     let client = reqwest::Client::builder()
         .user_agent(concat!(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UnioffreEmploi/",

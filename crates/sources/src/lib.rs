@@ -5,6 +5,8 @@
 //! import manuel d'une URL ou d'un texte. Aucun scraping automatisé :
 //! une page n'est lue qu'à la demande explicite de l'utilisateur, une à la fois.
 
+pub mod affichee;
+pub mod affichee_ft;
 pub mod icones;
 pub mod jobposting;
 pub mod metadonnees;

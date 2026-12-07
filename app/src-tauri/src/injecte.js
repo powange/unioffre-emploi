@@ -1,0 +1,216 @@
+// Script ajouté par Unioffre Emploi aux pages des plateformes ouvertes dans
+// le panneau de recherche. Il pose un bouton « Importer » sur chaque offre
+// affichée ; un clic de l'utilisateur envoie à l'appli ce qui est déjà à
+// l'écran (lien, titre, texte visible, JSON-LD de la page). Il ne parcourt
+// rien de lui-même, ne charge aucune page et ne clique sur rien.
+(() => {
+  if (window.top !== window || window.__unioffre) return;
+
+  const ENVOI = "https://unioffre-import.invalid/importer?d=";
+  const TEXTE_MAX = 40000;
+  const MOTIFS = [
+    /^https:\/\/([a-z]+\.)?linkedin\.com\/jobs\/view\/\d+/,
+    /^https:\/\/www\.hellowork\.com\/[a-z-]+\/emplois\/\d+\.html/,
+    /^https:\/\/www\.welcometothejungle\.com\/[a-z]{2}\/companies\/[^/]+\/jobs\/[^/?#]+/,
+    /^https:\/\/candidat\.francetravail\.fr\/offres\/recherche\/detail\/[A-Za-z0-9]+/,
+  ];
+  const lienOffre = (href) => {
+    try {
+      const u = new URL(href, location.href);
+      const propre = u.origin + u.pathname;
+      return MOTIFS.some((m) => m.test(propre)) ? propre : null;
+    } catch {
+      return null;
+    }
+  };
+  /** Offre sélectionnée sur une page de résultats LinkedIn (panneau de droite). */
+  const offreCourante = () => {
+    const id = new URL(location.href).searchParams.get("currentJobId");
+    if (location.hostname.endsWith("linkedin.com") && id && /^\d+$/.test(id)) {
+      return `https://www.linkedin.com/jobs/view/${id}/`;
+    }
+    return lienOffre(location.href);
+  };
+
+  const nbLiensOffre = (el) => new Set([...el.querySelectorAll("a[href]")].map((a) => lienOffre(a.href)).filter(Boolean)).size;
+  const sansBarre = (u) => u.replace(/\/+$/, "");
+  const propre = (t) => (t || "").replace(/[ \t ]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
+  /** Texte visible sans les libellés de nos propres boutons. */
+  const sansBoutons = (t) => propre(t).split("\n")
+    .filter((l) => !/^(＋ Importer|Import…|✓ Importée|✓ Déjà importée|À vérifier dans l'appli|Échec – réessayer)/.test(l.trim()))
+    .join("\n");
+  const boutons = new Map();
+  let compteur = 0;
+
+  function base64url(texte) {
+    const octets = new TextEncoder().encode(texte);
+    let bin = "";
+    for (let i = 0; i < octets.length; i += 8192) {
+      bin += String.fromCharCode.apply(null, octets.subarray(i, i + 8192));
+    }
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function envoyer(donnees, bouton) {
+    const cle = `b${++compteur}`;
+    if (bouton) {
+      boutons.set(cle, bouton);
+      bouton.dataset.etat = "envoi";
+      bouton.textContent = "Import…";
+    }
+    const b64 = base64url(JSON.stringify({ ...donnees, cle }));
+    // Navigation interceptée et annulée par l'appli : la page ne change pas.
+    location.assign(ENVOI + b64);
+  }
+
+  /** Appelé par l'appli pour afficher le résultat sur le bouton. */
+  function etat(cle, resultat, message) {
+    const b = boutons.get(cle);
+    if (!b) return;
+    b.dataset.etat = resultat;
+    b.textContent = { ok: "✓ Importée", doublon: "✓ Déjà importée", verifier: "À vérifier dans l'appli", erreur: "Échec – réessayer" }[resultat] || resultat;
+    b.title = message || "";
+  }
+
+  const STYLE = `
+    .unioffre-bouton { all: initial; box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px;
+      font: 600 12px/1 "Segoe UI", system-ui, sans-serif; color: #fff; background: #1F5BD6; border-radius: 999px;
+      padding: 6px 10px; margin: 6px 0; cursor: pointer; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.25);
+      position: relative; z-index: 2147483000; }
+    .unioffre-bouton:hover { background: #1747a8; }
+    .unioffre-bouton[data-etat="ok"], .unioffre-bouton[data-etat="doublon"] { background: #1c7c4a; }
+    .unioffre-bouton[data-etat="verifier"] { background: #9a6700; }
+    .unioffre-bouton[data-etat="erreur"] { background: #b42318; }
+    .unioffre-flottant { position: fixed; right: 20px; bottom: 20px; padding: 12px 18px; font-size: 14px; margin: 0; }
+  `;
+
+  function bouton(libelle, auClic) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "unioffre-bouton";
+    b.textContent = libelle;
+    for (const evt of ["mousedown", "mouseup", "pointerdown", "pointerup"]) {
+      b.addEventListener(evt, (e) => e.stopPropagation(), true);
+    }
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      auClic(b);
+    }, true);
+    return b;
+  }
+
+  /** Bloc de la carte de résultat qui contient le lien : le plus grand
+   *  ancêtre qui reste court (une carte, pas toute la liste). */
+  function carteDe(a) {
+    const CARTE = "li, article, [data-job-id], [data-occludable-job-id]";
+    const proche = a.closest(CARTE);
+    if (proche && nbLiensOffre(proche) <= 1) return proche;
+    // Sinon : le plus grand ancêtre qui ne contient que cette offre.
+    let carte = a;
+    while (carte.parentElement && carte.parentElement !== document.body && nbLiensOffre(carte.parentElement) <= 1) {
+      carte = carte.parentElement;
+    }
+    return carte === a ? a.parentElement : carte;
+  }
+
+  /** Ajoute un bouton à chaque carte d'offre des listes de résultats. */
+  function poserBoutonsCartes() {
+    const courante = offreCourante();
+    for (const a of document.querySelectorAll("a[href]")) {
+      if (a.dataset.unioffre) continue;
+      const lien = lienOffre(a.href);
+      if (!lien) continue;
+      a.dataset.unioffre = "1";
+      if (courante && sansBarre(lien) === sansBarre(courante)) continue; // offre affichée : bouton flottant
+      const carte = carteDe(a);
+      if (!carte || carte.querySelector(".unioffre-bouton")) continue;
+      const titre = propre(a.innerText) || propre(a.getAttribute("aria-label"));
+      const b = bouton("＋ Importer", (b) =>
+        envoyer({ url: lien, titre, texte: sansBoutons(carte.innerText).slice(0, 4000), jsonld: [], carte: true }, b));
+      a.insertAdjacentElement("afterend", b);
+    }
+  }
+
+  const LINKEDIN = ".jobs-search__job-details, .job-view-layout, .jobs-details";
+
+  /** Titre de l'offre affichée : le titre (h1/h2) repris par le titre de l'onglet, sinon le premier h1. */
+  function titreElement() {
+    const onglet = document.title.toLowerCase();
+    const titres = [...document.querySelectorAll("h1, h2")].filter((h) => propre(h.innerText).length > 3);
+    const repris = titres.filter((h) => onglet.includes(propre(h.innerText).toLowerCase()));
+    // Le titre de la carte dans la liste peut aussi correspondre : on préfère celui du détail.
+    return repris.find((h) => !h.closest("a[href], li")) || repris[0] || document.querySelector("h1");
+  }
+
+
+  /** Zone de l'offre affichée : le plus grand bloc autour de son titre qui ne
+   *  contient pas la liste des résultats (volet de détail, page d'offre). */
+  function zoneOffre() {
+    const li = document.querySelector(LINKEDIN);
+    if (li) return li;
+    const t = titreElement();
+    if (!t) return document.querySelector("main") || document.body;
+    let zone = t;
+    while (zone.parentElement && zone.parentElement !== document.body && nbLiensOffre(zone.parentElement) <= 1) {
+      zone = zone.parentElement;
+    }
+    return zone;
+  }
+
+  function importerPage(b) {
+    const url = offreCourante();
+    if (!url) return false;
+    const zone = zoneOffre();
+    const t = zone.querySelector("h1, h2") || titreElement();
+    // Le JSON-LD n'est fiable que sur une page dédiée à l'offre (pas un volet de liste).
+    const jsonld = document.querySelector(LINKEDIN) ? [] : [...document.querySelectorAll('script[type="application/ld+json"]')]
+      .map((s) => s.textContent || "")
+      .filter((x) => x.includes("JobPosting"));
+    envoyer({
+      url,
+      titre: propre(t && t.innerText) || propre(document.title),
+      texte: sansBoutons(zone.innerText).slice(0, TEXTE_MAX),
+      jsonld,
+      carte: false,
+    }, b || flottant);
+    return true;
+  }
+
+  let flottant = null;
+  function poserBoutonFlottant() {
+    const url = offreCourante();
+    if (url && !flottant) {
+      flottant = bouton("＋ Importer cette offre dans Unioffre", (b) => importerPage(b));
+      flottant.classList.add("unioffre-flottant");
+      document.body.appendChild(flottant);
+      flottant.dataset.url = url;
+    } else if (flottant && (!url || flottant.dataset.url !== url)) {
+      flottant.remove();
+      flottant = null;
+      if (url) poserBoutonFlottant();
+    }
+  }
+
+  let attente = 0;
+  function analyser() {
+    clearTimeout(attente);
+    attente = setTimeout(() => {
+      if (!document.body) return;
+      poserBoutonsCartes();
+      poserBoutonFlottant();
+    }, 300);
+  }
+
+  window.__unioffre = { etat, importerPage: () => importerPage(null) };
+
+  function demarrer() {
+    const style = document.createElement("style");
+    style.textContent = STYLE;
+    document.head.appendChild(style);
+    analyser();
+    new MutationObserver(analyser).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", demarrer);
+  else demarrer();
+})();

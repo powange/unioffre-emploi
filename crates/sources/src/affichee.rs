@@ -1,0 +1,192 @@
+//! Offre importée d'un clic depuis le panneau de recherche : l'appli reçoit
+//! ce qui est **déjà affiché** à l'écran de l'utilisateur (titre, texte,
+//! blocs JSON-LD présents dans la page). Rien n'est parcouru en arrière-plan.
+
+use crate::{AnnonceBrute, source_depuis_url};
+use serde::Deserialize;
+use unioffre_core::Source;
+
+/// Ce que le bouton « Importer » envoie depuis la page.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct PageAffichee {
+    /// Lien de l'offre.
+    pub url: String,
+    /// Intitulé visible (titre du lien ou de la page).
+    pub titre: String,
+    /// Texte visible de la carte ou de la page d'offre.
+    pub texte: String,
+    /// Blocs `application/ld+json` présents dans la page (page d'offre).
+    pub jsonld: Vec<String>,
+    /// Vrai pour une carte de liste de résultats, faux pour une page d'offre.
+    pub carte: bool,
+}
+
+const TEXTE_MAX: usize = 60_000;
+
+/// Vrai si le lien appartient à une plateforme prise en charge.
+pub fn plateforme_connue(url: &str) -> bool {
+    !matches!(
+        source_depuis_url(url),
+        Source::SiteEmployeur | Source::Manuelle | Source::LaBonneAlternance
+    )
+}
+
+/// Construit l'annonce à partir de la page affichée : JSON-LD `JobPosting`
+/// s'il y en a un, sinon le texte visible. `None` si rien d'exploitable.
+pub fn annonce(page: &PageAffichee) -> Option<AnnonceBrute> {
+    let url = page.url.trim();
+    if url.is_empty() {
+        return None;
+    }
+    let depuis_jsonld = (!page.jsonld.is_empty())
+        .then(|| {
+            let html: String = page
+                .jsonld
+                .iter()
+                .map(|j| format!("<script type=\"application/ld+json\">{j}</script>"))
+                .collect();
+            crate::analyser_page(&html, url)
+        })
+        .flatten()
+        .filter(|a| !a.intitule.trim().is_empty());
+    let mut a = match depuis_jsonld {
+        Some(a) => a,
+        None => {
+            let texte: String = page.texte.chars().take(TEXTE_MAX).collect();
+            if !page.carte && source_depuis_url(url) == Source::FranceTravail {
+                let mut a = crate::affichee_ft::analyser(&texte, &page.titre);
+                if a.intitule.is_empty() {
+                    a.intitule = crate::texte::analyser(&texte, None).intitule;
+                }
+                a
+            } else {
+                let mut a = crate::texte::analyser(&texte, Some(url));
+                let titre = page.titre.split_whitespace().collect::<Vec<_>>().join(" ");
+                if !titre.is_empty() {
+                    a.intitule = titre;
+                }
+                if page.carte && a.employeur_nom.is_none() {
+                    a.employeur_nom = employeur_de_carte(&texte, &a.intitule);
+                }
+                a
+            }
+        }
+    };
+    a.intitule = a.intitule.trim().to_owned();
+    if a.intitule.is_empty() {
+        return None;
+    }
+    // Le lien affiché fait foi (une page à onglets peut décrire l'offre sélectionnée).
+    a.source = Some(source_depuis_url(url));
+    a.id_source = crate::id_depuis_url(url).or(a.id_source);
+    a.url = Some(crate::url_normalisee(url));
+    Some(a)
+}
+
+/// Sur une carte de résultats, l'employeur est en général la première ligne
+/// qui suit l'intitulé et n'est ni un lieu ni une mention (« Promu », date…).
+fn employeur_de_carte(texte: &str, intitule: &str) -> Option<String> {
+    let titre = intitule.to_lowercase();
+    texte
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .skip_while(|l| l.to_lowercase() != titre)
+        .map(|l| l.split(" - ").next().unwrap_or(l).trim())
+        .find(|l| {
+            let bas = l.to_lowercase();
+            let n = l.chars().count();
+            bas != titre
+                && (2..=80).contains(&n)
+                && !l.contains(',')
+                && !l.chars().any(|c| c.is_ascii_digit())
+                && ![
+                    "promu",
+                    "sponsorisé",
+                    "nouveau",
+                    "candidature simplifiée",
+                    "télétravail",
+                    "hybride",
+                ]
+                .iter()
+                .any(|m| bas.starts_with(m))
+        })
+        .map(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_avec_jsonld() {
+        let page = PageAffichee {
+            url: "https://www.hellowork.com/fr-fr/emplois/12345678.html".into(),
+            titre: "Titre de l'onglet".into(),
+            jsonld: vec![
+                r#"{"@context":"https://schema.org","@type":"JobPosting","title":"Développeur Rust H/F",
+                   "hiringOrganization":{"@type":"Organization","name":"Acme"},
+                   "description":"<p>Rejoignez-nous</p>","employmentType":"FULL_TIME"}"#
+                    .into(),
+            ],
+            ..Default::default()
+        };
+        let a = annonce(&page).unwrap();
+        assert_eq!(a.intitule, "Développeur Rust H/F");
+        assert_eq!(a.employeur_nom.as_deref(), Some("Acme"));
+        assert_eq!(a.source, Some(Source::HelloWork));
+        assert_eq!(a.id_source.as_deref(), Some("12345678"));
+    }
+
+    #[test]
+    fn carte_linkedin_sans_jsonld() {
+        let page = PageAffichee {
+            url: "https://www.linkedin.com/jobs/view/4012345678/?refId=abc".into(),
+            titre: "  Data engineer\n (CDI)  ".into(),
+            texte: "Data engineer (CDI)\nData engineer (CDI)\nAcme\nLyon, Auvergne-Rhône-Alpes, France (Hybride)\nCDI".into(),
+            carte: true,
+            ..Default::default()
+        };
+        let a = annonce(&page).unwrap();
+        assert_eq!(a.intitule, "Data engineer (CDI)");
+        assert_eq!(a.source, Some(Source::LinkedIn));
+        assert_eq!(a.id_source.as_deref(), Some("4012345678"));
+        assert_eq!(
+            a.url.as_deref(),
+            Some("https://www.linkedin.com/jobs/view/4012345678/")
+        );
+        assert_eq!(a.employeur_nom.as_deref(), Some("Acme"));
+    }
+
+    #[test]
+    fn carte_france_travail() {
+        let page = PageAffichee {
+            url: "https://candidat.francetravail.fr/offres/recherche/detail/9465104".into(),
+            titre: "INGENIEUR DEV / DEVOPS / IA F/H".into(),
+            texte: "INGENIEUR DEV / DEVOPS / IA F/H\nRHODANIENNE DE TRANSIT - 13 - MARSEILLE 15E ARRONDISSEMENT\nDescriptif du poste\nPublié aujourd'hui".into(),
+            carte: true,
+            ..Default::default()
+        };
+        let a = annonce(&page).unwrap();
+        assert_eq!(a.employeur_nom.as_deref(), Some("RHODANIENNE DE TRANSIT"));
+    }
+
+    #[test]
+    fn rien_d_exploitable() {
+        assert!(annonce(&PageAffichee::default()).is_none());
+        let vide = PageAffichee {
+            url: "https://www.linkedin.com/jobs/view/1/".into(),
+            ..Default::default()
+        };
+        assert!(annonce(&vide).is_none());
+    }
+
+    #[test]
+    fn plateformes() {
+        assert!(plateforme_connue(
+            "https://www.welcometothejungle.com/fr/companies/a/jobs/b"
+        ));
+        assert!(!plateforme_connue("https://exemple.fr/offre"));
+    }
+}
