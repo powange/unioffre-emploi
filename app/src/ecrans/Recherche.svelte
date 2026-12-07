@@ -5,6 +5,8 @@
   import { CONTRATS, SOURCES, STATUTS, TELETRAVAIL, type OffreVue, type StatutOffre } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
   import ImportLien from "./ImportLien.svelte";
+  import Modale from "./Modale.svelte";
+  import type { AnnonceBrute } from "../lib/types";
   import RechercheFederee from "./RechercheFederee.svelte";
   import LogoPlateforme from "./LogoPlateforme.svelte";
   import PanneauNavigateur from "./PanneauNavigateur.svelte";
@@ -15,7 +17,20 @@
   let requete = $state("");
   let offres = $state<OffreVue[]>([]);
   let erreur = $state<string | null>(null);
-  let ajout = $state(false);
+  /** Fenêtre modale ouverte : import par lien ou saisie à la main. */
+  let modale = $state<null | { type: "import"; aCompleter: AnnonceBrute | null; n: number } | { type: "saisie" }>(null);
+  let n = 0;
+
+  // Offre du panneau illisible : la fenêtre d'import s'ouvre pour la compléter.
+  $effect(() => {
+    const v = navigateur.aVerifier;
+    if (v) modale = { type: "import", aCompleter: v.annonce, n: ++n };
+  });
+
+  async function apresAjout() {
+    await charger();
+    onChange();
+  }
 
   async function charger() {
     if (!dansTauri) return;
@@ -65,27 +80,34 @@
 <div class="colonne">
   <div class="entete">
     <h1>Recherche d'offres</h1>
-    <button class="bouton secondaire" onclick={() => (ajout = !ajout)}>{ajout ? "Fermer" : "Saisir une offre à la main"}</button>
+    <div class="boutons">
+      {#if dansTauri}
+        <button class="bouton" onclick={() => (modale = { type: "import", aCompleter: null, n: ++n })}>Importer une offre</button>
+      {/if}
+      <button class="bouton secondaire" onclick={() => (modale = { type: "saisie" })}>Saisir une offre à la main</button>
+    </div>
   </div>
 
   {#if dansTauri}
     <RechercheFederee />
-    <ImportLien
-      onImportee={async () => {
-        await charger();
-        onChange();
-      }}
-    />
   {/if}
 
-  {#if ajout}
-    <FormulaireOffre
-      onEnregistree={async () => {
-        ajout = false;
-        await charger();
-        onChange();
-      }}
-    />
+  {#if modale?.type === "import"}
+    {#key modale.n}
+      <Modale titre="Importer une offre" onFermer={() => (modale = null)}>
+        <ImportLien aCompleter={modale.aCompleter} onImportee={apresAjout} />
+      </Modale>
+    {/key}
+  {:else if modale?.type === "saisie"}
+    <Modale titre="Saisir une offre à la main" onFermer={() => (modale = null)}>
+      <FormulaireOffre
+        titre="Nouvelle offre"
+        onEnregistree={async () => {
+          modale = null;
+          await apresAjout();
+        }}
+      />
+    </Modale>
   {/if}
 
   <h2>Mes offres</h2>
@@ -100,7 +122,7 @@
     <p class="vide" role="alert">Erreur : {erreur}</p>
   {:else if offres.length === 0}
     <p class="vide">
-      {requete ? "Aucune offre ne correspond." : "Aucune offre pour l'instant. Collez le lien d'une offre ci-dessus, ou saisissez-la à la main."}
+      {requete ? "Aucune offre ne correspond." : "Aucune offre pour l'instant. Recherchez sur les plateformes ci-dessus, ou utilisez « Importer une offre »."}
     </p>
   {:else}
     <ul class="liste">
@@ -168,7 +190,8 @@
   .complements { display: flex; flex-wrap: wrap; gap: 6px; }
   .complements span { font-size: 13px; padding: 2px 8px; border-radius: 6px; background: var(--neutre-pale); color: var(--texte-2); }
   .postuler { border: 0; cursor: pointer; background: var(--accent); color: #fff; }
-  .entete { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .entete { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .boutons { display: flex; gap: 8px; flex-wrap: wrap; }
   .vide { color: var(--texte-doux); }
   .liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
   .offre { display: flex; flex-direction: column; gap: 8px; }

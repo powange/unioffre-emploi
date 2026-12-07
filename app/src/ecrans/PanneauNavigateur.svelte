@@ -25,7 +25,7 @@
     image = requestAnimationFrame(() => {
       const c = cadre();
       const cle = JSON.stringify(c);
-      if (!c || !navigateur.chargee || cle === dernier) return;
+      if (!c || !navigateur.chargee || navigateur.masques > 0 || cle === dernier) return;
       dernier = cle;
       api.placerNavigateur(c).catch((e) => (erreur = String(e)));
     });
@@ -43,6 +43,16 @@
       navigateur.chargee = d.n;
       action.catch((e) => (erreur = String(e)));
     });
+  });
+
+  // Fenêtre modale ouverte : la vue native passerait par-dessus, on la cache.
+  $effect(() => {
+    if (navigateur.masques > 0) {
+      void api.masquerNavigateur();
+    } else if (navigateur.chargee) {
+      dernier = "";
+      replacer();
+    }
   });
 
   $effect(() => {

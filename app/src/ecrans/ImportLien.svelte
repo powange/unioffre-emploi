@@ -2,11 +2,10 @@
   import { untrack } from "svelte";
   import { readText } from "@tauri-apps/plugin-clipboard-manager";
   import { api } from "../lib/api";
-  import { navigateur } from "../lib/navigateur.svelte";
   import { SOURCES, type AnnonceBrute } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
 
-  let { onImportee }: { onImportee: () => void } = $props();
+  let { onImportee, aCompleter = null }: { onImportee: () => void; aCompleter?: AnnonceBrute | null } = $props();
 
   type Etape =
     | { nom: "saisie" }
@@ -17,23 +16,15 @@
     | { nom: "fait"; message: string }
     | { nom: "erreur"; message: string };
 
-  let lien = $state("");
+  // Valeur de départ seulement (la fenêtre est recréée à chaque ouverture).
+  const depart = untrack(() => aCompleter);
+  let lien = $state(depart?.url ?? "");
   let texteColle = $state("");
-  let etape = $state<Etape>({ nom: "saisie" });
   let cle = 0;
-  /** Offre affichée dans le panneau de recherche, prête à être importée. */
-  const offreAffichee = $derived(navigateur.page?.est_offre ? navigateur.page.url : null);
-
-  // Offre du panneau illisible : à compléter dans le formulaire.
-  $effect(() => {
-    const v = navigateur.aVerifier;
-    if (!v) return;
-    untrack(() => {
-      lien = v.annonce.url ?? "";
-      etape = { nom: "coller", raison: "la page affichée ne contient pas assez d'informations", annonce: v.annonce };
-    });
-  });
-
+  // Offre du panneau illisible : on ouvre directement l'étape « coller le texte ».
+  let etape = $state<Etape>(
+    depart ? { nom: "coller", raison: "la page affichée ne contient pas assez d'informations", annonce: depart } : { nom: "saisie" },
+  );
   /** Importe directement le lien présent dans le presse-papier. */
   async function importerPressePapier() {
     let texte = "";
@@ -49,11 +40,6 @@
     }
     lien = trouve;
     await lancer();
-  }
-
-  /** Importe l'offre affichée dans le panneau, depuis ce qui est à l'écran. */
-  function importerAffichee() {
-    if (offreAffichee) navigateur.importerAffichee();
   }
 
   async function analyser(e: SubmitEvent) {
@@ -94,16 +80,10 @@
   const nomSource = (a: AnnonceBrute) => (a.source ? SOURCES[a.source] : "ce site");
 </script>
 
-<section class="carte import">
-  {#if offreAffichee}
-    <div class="affichee" role="status">
-      <span><strong>Offre ouverte dans le panneau de recherche</strong><br /><span class="url">{offreAffichee}</span></span>
-      <button class="bouton" disabled={etape.nom === "lecture"} onclick={importerAffichee}>Importer cette offre</button>
-    </div>
-  {/if}
+<section class="import">
   <form class="ligne" onsubmit={analyser}>
     <label class="champ lien">
-      Importer une offre depuis son lien
+      Lien de l'offre
       <input
         type="url"
         bind:value={lien}
@@ -139,11 +119,6 @@
 </section>
 
 <style>
-  .affichee {
-    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
-    background: var(--accent-pale); color: var(--accent-fonce); border-radius: var(--rayon); padding: 12px 16px;
-  }
-  .url { font-size: 12px; word-break: break-all; }
   .import { display: flex; flex-direction: column; gap: 12px; }
   .ligne { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
   .lien { flex: 1 1 360px; }

@@ -37,7 +37,7 @@ pub struct InfosApp {
 }
 
 #[tauri::command]
-pub fn infos_app(app: tauri::AppHandle, etat: State<'_, Etat>) -> Resultat<InfosApp> {
+pub async fn infos_app(app: tauri::AppHandle, etat: State<'_, Etat>) -> Resultat<InfosApp> {
     Ok(InfosApp {
         version: app.package_info().version.to_string(),
         dossier_donnees: etat.dossier_donnees.display().to_string(),
@@ -46,7 +46,7 @@ pub fn infos_app(app: tauri::AppHandle, etat: State<'_, Etat>) -> Resultat<Infos
 }
 
 #[tauri::command]
-pub fn rechercher_offres(requete: String, etat: State<'_, Etat>) -> Resultat<Vec<OffreVue>> {
+pub async fn rechercher_offres(requete: String, etat: State<'_, Etat>) -> Resultat<Vec<OffreVue>> {
     Ok(verrou(&etat)?.rechercher_vues(&requete)?)
 }
 
@@ -135,13 +135,16 @@ pub(crate) async fn telecharger(url: &str) -> Result<String, String> {
 
 /// Analyse un texte d'offre collé par l'utilisateur.
 #[tauri::command]
-pub fn analyser_texte(texte: String, url: Option<String>) -> AnnonceBrute {
+pub async fn analyser_texte(texte: String, url: Option<String>) -> AnnonceBrute {
     unioffre_sources::texte::analyser(&texte, url.as_deref())
 }
 
 /// Enregistre l'annonce vérifiée par l'utilisateur.
 #[tauri::command]
-pub fn importer_annonce(annonce: AnnonceBrute, etat: State<'_, Etat>) -> Resultat<ResultatImport> {
+pub async fn importer_annonce(
+    annonce: AnnonceBrute,
+    etat: State<'_, Etat>,
+) -> Resultat<ResultatImport> {
     if annonce.intitule.trim().is_empty() {
         return Err(Erreur::Autre("l'intitulé est obligatoire".into()));
     }
@@ -161,7 +164,7 @@ pub struct OffreSaisie {
 }
 
 #[tauri::command]
-pub fn creer_offre(offre: OffreSaisie, etat: State<'_, Etat>) -> Resultat<Id> {
+pub async fn creer_offre(offre: OffreSaisie, etat: State<'_, Etat>) -> Resultat<Id> {
     let intitule = offre.intitule.trim().to_owned();
     if intitule.is_empty() {
         return Err(Erreur::Autre("l'intitulé est obligatoire".into()));
@@ -185,18 +188,18 @@ pub fn creer_offre(offre: OffreSaisie, etat: State<'_, Etat>) -> Resultat<Id> {
 }
 
 #[tauri::command]
-pub fn changer_statut(id: Id, statut: StatutOffre, etat: State<'_, Etat>) -> Resultat<()> {
+pub async fn changer_statut(id: Id, statut: StatutOffre, etat: State<'_, Etat>) -> Resultat<()> {
     Ok(verrou(&etat)?.changer_statut(id, statut)?)
 }
 
 #[tauri::command]
-pub fn supprimer_offre(id: Id, etat: State<'_, Etat>) -> Resultat<()> {
+pub async fn supprimer_offre(id: Id, etat: State<'_, Etat>) -> Resultat<()> {
     Ok(verrou(&etat)?.supprimer_offre(id)?)
 }
 
 /// Sauvegarde la base à côté de l'originale (avant une mise à jour). Renvoie le chemin.
 #[tauri::command]
-pub fn sauvegarder_base(etat: State<'_, Etat>) -> Resultat<String> {
+pub async fn sauvegarder_base(etat: State<'_, Etat>) -> Resultat<String> {
     let horodatage = chrono::Local::now().format("%Y%m%d-%H%M%S");
     let dossier = etat.dossier_donnees.join("sauvegardes");
     std::fs::create_dir_all(&dossier).map_err(|e| Erreur::Autre(e.to_string()))?;
@@ -206,12 +209,15 @@ pub fn sauvegarder_base(etat: State<'_, Etat>) -> Resultat<String> {
 }
 
 #[tauri::command]
-pub fn lire_reglages(etat: State<'_, Etat>) -> crate::reglages::Reglages {
-    crate::reglages::Reglages::lire(&etat.dossier_donnees)
+pub async fn lire_reglages(etat: State<'_, Etat>) -> Resultat<crate::reglages::Reglages> {
+    Ok(crate::reglages::Reglages::lire(&etat.dossier_donnees))
 }
 
 #[tauri::command]
-pub fn ecrire_reglages(reglages: crate::reglages::Reglages, etat: State<'_, Etat>) -> Resultat<()> {
+pub async fn ecrire_reglages(
+    reglages: crate::reglages::Reglages,
+    etat: State<'_, Etat>,
+) -> Resultat<()> {
     reglages
         .ecrire(&etat.dossier_donnees)
         .map_err(|e| Erreur::Autre(e.to_string()))
