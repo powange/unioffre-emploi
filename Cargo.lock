@@ -5063,7 +5063,7 @@ checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "unioffre-core"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "chrono",
  "serde",
@@ -5073,14 +5073,14 @@ dependencies = [
 
 [[package]]
 name = "unioffre-dedup"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "unicode-normalization",
 ]
 
 [[package]]
 name = "unioffre-emploi"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -5100,6 +5100,7 @@ dependencies = [
  "tauri-plugin-updater",
  "thiserror 2.0.21",
  "time",
+ "tokio",
  "unioffre-core",
  "unioffre-enrich",
  "unioffre-sources",
@@ -5109,7 +5110,7 @@ dependencies = [
 
 [[package]]
 name = "unioffre-enrich"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -5119,7 +5120,7 @@ dependencies = [
 
 [[package]]
 name = "unioffre-sources"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "chrono",
  "scraper",
@@ -5131,7 +5132,7 @@ dependencies = [
 
 [[package]]
 name = "unioffre-storage"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "chrono",
  "rusqlite",

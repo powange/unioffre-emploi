@@ -4,6 +4,10 @@ Chaque section est reprise telle quelle dans la note de version affichée par
 l'appli (« Voir les nouveautés »). Ajoutez la section de la nouvelle version
 dans la PR qui monte le numéro de version.
 
+## 0.18.1
+
+- Panneau des plateformes : « Erreur : a webview with label `navigateur` already exists » ne s'affiche plus quand on rouvre une plateforme rapidement (double clic, ou Fermer puis réouverture).
+
 ## 0.18.0
 
 - Profil de recherche (Documents et CV) : compétences, contrats, télétravail et salaire souhaités. Chaque offre reçoit un score de correspondance, visible sur les cartes et dans la fiche, avec un tri « Meilleure correspondance ».
