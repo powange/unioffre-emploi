@@ -8,6 +8,8 @@ license.workspace = true
 
 [dependencies]
 unioffre-core.workspace = true
+unioffre-dedup.workspace = true
+serde.workspace = true
 rusqlite.workspace = true
 chrono.workspace = true
 thiserror.workspace = true

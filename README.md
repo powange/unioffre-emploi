@@ -18,6 +18,16 @@ Toutes les données restent sur le PC (un fichier SQLite), sans compte ni serveu
 
 Aucun scraping automatisé : les sources passent par les API officielles, les alertes e-mail de l'utilisateur et l'import manuel d'une URL.
 
+## Import d'une offre par son lien
+
+Coller le lien d'une offre dans l'écran Recherche : l'appli lit cette seule page, affiche un aperçu modifiable, puis l'enregistre en reconnaissant les doublons (même identifiant de plateforme ou même lien).
+
+| Plateforme | Ce que la page fournit |
+|---|---|
+| HelloWork, Welcome to the Jungle, sites carrière | Bloc schema.org `JobPosting` : intitulé, employeur, lieu, contrat, salaire, description |
+| France Travail | Le détail est chargé dans le navigateur : la page brute ne donne que l'intitulé, le lieu, le contrat et le salaire. L'API officielle (sur demande) donnera le reste. |
+| LinkedIn | Exige une connexion : l'appli propose de coller le texte de l'offre (Ctrl+A, Ctrl+C), qu'elle analyse et rattache au lien. |
+
 ## Développer
 
 Prérequis : Rust stable, Node 22, et sous Windows le runtime WebView2 (présent sur Windows 10/11).

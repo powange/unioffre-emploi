@@ -3,8 +3,8 @@
 use crate::Etat;
 use serde::{Deserialize, Serialize};
 use tauri::State;
-use unioffre_core::{Contrat, Id, Offre, Salaire, StatutOffre, Teletravail};
-use unioffre_storage::NouvelleOffre;
+use unioffre_core::{AnnonceBrute, Contrat, Id, Salaire, StatutOffre, Teletravail};
+use unioffre_storage::{NouvelleOffre, OffreVue, ResultatImport};
 
 /// Erreur renvoyée à l'interface sous forme de texte.
 #[derive(Debug, thiserror::Error)]
@@ -46,8 +46,106 @@ pub fn infos_app(app: tauri::AppHandle, etat: State<'_, Etat>) -> Resultat<Infos
 }
 
 #[tauri::command]
-pub fn rechercher_offres(requete: String, etat: State<'_, Etat>) -> Resultat<Vec<Offre>> {
-    Ok(verrou(&etat)?.rechercher_offres(&requete)?)
+pub fn rechercher_offres(requete: String, etat: State<'_, Etat>) -> Resultat<Vec<OffreVue>> {
+    Ok(verrou(&etat)?.rechercher_vues(&requete)?)
+}
+
+/// Résultat de l'analyse d'un lien : l'annonce lue (à vérifier par
+/// l'utilisateur), ou la raison pour laquelle la page n'a pas pu être lue.
+#[derive(Serialize)]
+#[serde(tag = "etat", rename_all = "snake_case")]
+pub enum Analyse {
+    Lue {
+        annonce: AnnonceBrute,
+        /// Offre déjà présente dans la base pour ce lien.
+        deja_importee: Option<Id>,
+    },
+    Illisible {
+        raison: String,
+        annonce: AnnonceBrute,
+    },
+}
+
+/// Lit une page d'offre, à la demande de l'utilisateur et une seule fois.
+#[tauri::command]
+pub async fn analyser_url(url: String, etat: State<'_, Etat>) -> Resultat<Analyse> {
+    let url = url.trim().to_owned();
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(Erreur::Autre("le lien doit commencer par https://".into()));
+    }
+    // Annonce minimale (source, identifiant, lien) pour le repli « coller le texte ».
+    let minimale = unioffre_sources::texte::analyser("", Some(&url));
+    if let Some(id) = verrou(&etat)?.offre_de_l_annonce(&minimale)? {
+        return Ok(Analyse::Lue {
+            annonce: minimale,
+            deja_importee: Some(id),
+        });
+    }
+    let page = match telecharger(&url).await {
+        Ok(page) => page,
+        Err(raison) => {
+            return Ok(Analyse::Illisible {
+                raison,
+                annonce: minimale,
+            });
+        }
+    };
+    match unioffre_sources::analyser_page(&page, &url) {
+        Some(annonce) if !annonce.intitule.trim().is_empty() => {
+            let deja_importee = verrou(&etat)?.offre_de_l_annonce(&annonce)?;
+            Ok(Analyse::Lue {
+                annonce,
+                deja_importee,
+            })
+        }
+        _ => Ok(Analyse::Illisible {
+            raison: "la page ne contient pas d'offre lisible (connexion requise ?)".into(),
+            annonce: minimale,
+        }),
+    }
+}
+
+async fn telecharger(url: &str) -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .user_agent(concat!(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UnioffreEmploi/",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let reponse = client
+        .get(url)
+        .header("Accept-Language", "fr-FR,fr;q=0.9")
+        .send()
+        .await
+        .map_err(|e| format!("page injoignable : {e}"))?;
+    let statut = reponse.status();
+    if !statut.is_success() {
+        return Err(match statut.as_u16() {
+            401 | 403 | 429 | 999 => {
+                format!("le site refuse la lecture automatique (code {statut})")
+            }
+            404 | 410 => "l'offre n'existe plus (page introuvable)".into(),
+            _ => format!("le site a répondu {statut}"),
+        });
+    }
+    reponse.text().await.map_err(|e| e.to_string())
+}
+
+/// Analyse un texte d'offre collé par l'utilisateur.
+#[tauri::command]
+pub fn analyser_texte(texte: String, url: Option<String>) -> AnnonceBrute {
+    unioffre_sources::texte::analyser(&texte, url.as_deref())
+}
+
+/// Enregistre l'annonce vérifiée par l'utilisateur.
+#[tauri::command]
+pub fn importer_annonce(annonce: AnnonceBrute, etat: State<'_, Etat>) -> Resultat<ResultatImport> {
+    if annonce.intitule.trim().is_empty() {
+        return Err(Erreur::Autre("l'intitulé est obligatoire".into()));
+    }
+    Ok(verrou(&etat)?.importer_annonce(&annonce)?)
 }
 
 #[derive(Deserialize)]

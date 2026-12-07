@@ -44,7 +44,10 @@ pub fn normalise_employeur(nom: &str) -> String {
 }
 
 // Les plus longues d'abord : « f h x » doit partir avant « f h ».
-const MARQUES_GENRE: &[&str] = &["h f x", "f h x", "h f n", "f h n", "h f", "f h", "hf", "fh"];
+const MARQUES_GENRE: &[&str] = &[
+    "h f x", "f h x", "h f n", "f h n", "x f m", "f m x", "m f x", "x f h", "h f", "f h", "f m",
+    "m f", "hf", "fh",
+];
 
 const ABREVIATIONS: &[(&str, &str)] = &[
     ("dev", "developpeur"),
@@ -113,6 +116,10 @@ mod tests {
         assert_eq!(
             normalise_intitule("Dév Rust Senior (H/F)"),
             "developpeur rust senior"
+        );
+        assert_eq!(
+            normalise_intitule("Customer Engineering Manager (x/f/m)"),
+            "customer engineering manager"
         );
         assert_eq!(
             normalise_intitule("Développeur Rust senior F/H/X"),

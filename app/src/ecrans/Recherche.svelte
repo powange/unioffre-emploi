@@ -1,13 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, dansTauri } from "../lib/api";
-  import { CONTRATS, STATUTS, TELETRAVAIL, type Offre, type StatutOffre } from "../lib/types";
+  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { CONTRATS, SOURCES, STATUTS, TELETRAVAIL, type OffreVue, type StatutOffre } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
+  import ImportLien from "./ImportLien.svelte";
 
   let { onChange }: { onChange: () => void } = $props();
 
   let requete = $state("");
-  let offres = $state<Offre[]>([]);
+  let offres = $state<OffreVue[]>([]);
   let erreur = $state<string | null>(null);
   let ajout = $state(false);
 
@@ -21,12 +23,12 @@
     }
   }
 
-  async function changerStatut(o: Offre, statut: StatutOffre) {
+  async function changerStatut(o: OffreVue, statut: StatutOffre) {
     await api.changerStatut(o.id, statut);
     await charger();
   }
 
-  function salaire(o: Offre): string | null {
+  function salaire(o: OffreVue): string | null {
     const s = o.salaire;
     if (!s || (s.min == null && s.max == null)) return null;
     const k = (n: number) => `${Math.round(n / 1000)} k€`;
@@ -40,12 +42,21 @@
 <div class="ecran">
   <div class="entete">
     <h1>Recherche d'offres</h1>
-    <button class="bouton" onclick={() => (ajout = !ajout)}>{ajout ? "Fermer" : "Ajouter une offre"}</button>
+    <button class="bouton secondaire" onclick={() => (ajout = !ajout)}>{ajout ? "Fermer" : "Saisir une offre à la main"}</button>
   </div>
+
+  {#if dansTauri}
+    <ImportLien
+      onImportee={async () => {
+        await charger();
+        onChange();
+      }}
+    />
+  {/if}
 
   {#if ajout}
     <FormulaireOffre
-      onCree={async () => {
+      onEnregistree={async () => {
         ajout = false;
         await charger();
         onChange();
@@ -64,7 +75,7 @@
     <p class="vide" role="alert">Erreur : {erreur}</p>
   {:else if offres.length === 0}
     <p class="vide">
-      {requete ? "Aucune offre ne correspond." : "Aucune offre pour l'instant. Ajoutez-en une à la main ; l'import par URL et les alertes e-mail arrivent dans les prochaines versions."}
+      {requete ? "Aucune offre ne correspond." : "Aucune offre pour l'instant. Collez le lien d'une offre ci-dessus, ou saisissez-la à la main."}
     </p>
   {:else}
     <ul class="liste">
@@ -77,6 +88,7 @@
             </span>
           </div>
           <div class="details">
+            {#if o.employeur}<strong>{o.employeur}</strong>{/if}
             {#if o.lieu}<span>{o.lieu}</span>{/if}
             {#if o.contrat}<span>{CONTRATS[o.contrat]}</span>{/if}
             {#if o.teletravail}<span>{TELETRAVAIL[o.teletravail]}</span>{/if}
@@ -84,6 +96,15 @@
           </div>
           {#if o.description}<p class="description">{o.description}</p>{/if}
           <div class="actions">
+            <div class="sources">
+              {#each o.sources as s, i (i)}
+                {#if s.url}
+                  <button class="pastille lien-source" title="Ouvrir l'annonce" onclick={() => openUrl(s.url!)}>{SOURCES[s.source]} ↗</button>
+                {:else}
+                  <span class="pastille">{SOURCES[s.source]}</span>
+                {/if}
+              {/each}
+            </div>
             <label class="champ statut">
               Statut
               <select value={o.statut} onchange={(e) => changerStatut(o, e.currentTarget.value as StatutOffre)}>
@@ -111,7 +132,10 @@
     margin: 0; color: var(--texte-doux); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2;
     -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line;
   }
-  .actions { display: flex; justify-content: flex-end; }
+  .actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .sources { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lien-source { border: 0; cursor: pointer; }
+  .lien-source:hover { background: var(--accent-pale); color: var(--accent-fonce); }
   .statut { flex-direction: row; align-items: center; }
   .statut select { height: 36px; }
 </style>
