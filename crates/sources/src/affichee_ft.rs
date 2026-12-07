@@ -51,6 +51,39 @@ fn date_francaise(t: &str) -> Option<chrono::NaiveDate> {
     chrono::NaiveDate::from_ymd_opt(annee, mois, jour)
 }
 
+/// Libellés des critères de l'offre (fin d'une liste de valeurs).
+fn est_libelle(l: &str) -> bool {
+    let b = normalise(l);
+    [
+        "intitulé métier",
+        "lieu de travail",
+        "contrat",
+        "salaire",
+        "conditions horaires",
+        "durée du travail",
+        "déplacements",
+        "expérience",
+        "qualification",
+        "secteur d'activité",
+        "effectif",
+    ]
+    .iter()
+    .any(|p| b == *p || b.starts_with(&format!("{p} ")))
+}
+
+/// Rubriques du bloc employeur qui ne sont ni son nom ni sa présentation.
+fn est_rubrique_employeur(l: &str) -> bool {
+    let b = normalise(l);
+    [
+        "secteur d'activité",
+        "effectif",
+        "entreprise adaptée",
+        "voir la page",
+    ]
+    .iter()
+    .any(|p| b.starts_with(p))
+}
+
 fn normalise(l: &str) -> String {
     l.trim().replace('’', "'").to_lowercase()
 }
@@ -127,12 +160,16 @@ pub fn analyser(texte: &str, titre: &str) -> AnnonceBrute {
         .filter(|l| !l.eq_ignore_ascii_case("localiser avec mappy"))
         .collect();
 
-    // L'employeur : ligne qui suit le titre de section.
-    if let Some(i) = lignes.iter().position(|l| normalise(l) == "l'employeur") {
-        a.employeur_nom = lignes
-            .get(i + 1)
-            .map(|e| e.trim().to_owned())
-            .filter(|e| !e.is_empty());
+    // L'employeur : ligne qui suit le titre de section, sauf quand le nom
+    // n'est pas publié (la section commence alors par le secteur ou l'effectif).
+    let section_employeur = lignes.iter().position(|l| normalise(l) == "l'employeur");
+    let avec_nom = section_employeur
+        .and_then(|i| lignes.get(i + 1))
+        .is_some_and(|e| !est_rubrique_employeur(e) && !SECTIONS.contains(&normalise(e).as_str()));
+    if avec_nom {
+        a.employeur_nom = section_employeur
+            .and_then(|i| lignes.get(i + 1))
+            .map(|e| e.trim().to_owned());
     }
     if let Some(lieu) = valeur(&lignes, "Lieu de travail") {
         // « 13 - Marseille 15e Arrondissement » → « Marseille 15e Arrondissement (13) »
@@ -153,7 +190,48 @@ pub fn analyser(texte: &str, titre: &str) -> AnnonceBrute {
         .or_else(|| valeur(&lignes, "Durée hebdomadaire"))
         .or_else(|| valeur(&lignes, "Conditions horaires"));
     d.employeur_secteur = valeur(&lignes, "Secteur d'activité");
-    d.salaire_texte = salaire.filter(|_| a.salaire.is_none());
+    d.employeur_effectif =
+        valeur(&lignes, "Effectif").filter(|e| !normalise(e).contains("non disponible"));
+    d.salaire_texte = salaire;
+    // « Contrat CDD - 8 Mois » : durée du contrat.
+    d.duree_contrat = valeur(&lignes, "Contrat")
+        .and_then(|c| c.split_once(" - ").map(|(_, r)| r.trim().to_lowercase()))
+        .filter(|r| r.chars().any(|c| c.is_ascii_digit()));
+    // « Conditions horaires » : durée hebdomadaire puis horaires (« Travail en journée »).
+    if let Some(i) = lignes
+        .iter()
+        .position(|l| normalise(l) == "conditions horaires")
+    {
+        let suite: Vec<&String> = lignes[i + 1..]
+            .iter()
+            .take_while(|l| !SECTIONS.contains(&normalise(l).as_str()) && !est_libelle(l))
+            .collect();
+        let (duree, autres): (Vec<&String>, Vec<&String>) = suite.into_iter().partition(|l| {
+            l.to_lowercase().contains("h/semaine") || l.to_lowercase().contains("heures")
+        });
+        if let Some(h) = duree.first() {
+            d.duree_travail = Some(h.to_string());
+        }
+        let autres: Vec<&str> = autres.iter().map(|l| l.as_str()).collect();
+        d.horaires = Some(autres.join("\n")).filter(|h| !h.is_empty());
+    }
+    // « Compétences » et « Savoir-être professionnels » : une par ligne.
+    let mut competences = Vec::new();
+    for titre in ["compétences", "savoir-être professionnels"] {
+        if let Some(i) = lignes.iter().position(|l| normalise(l) == titre) {
+            competences.extend(
+                lignes[i + 1..]
+                    .iter()
+                    .take_while(|l| {
+                        !SECTIONS.contains(&normalise(l).as_str())
+                            && !est_pied(l)
+                            && !est_libelle(l)
+                    })
+                    .map(String::as_str),
+            );
+        }
+    }
+    d.competences = Some(competences.join("\n")).filter(|c| !c.is_empty());
     if let Some(m) = valeur(&lignes, "Intitulé métier") {
         // « Développeur / Développeuse informatique (M1805) »
         if let Some((libelle, code)) = m.trim_end_matches(')').rsplit_once(" (")
@@ -175,12 +253,12 @@ pub fn analyser(texte: &str, titre: &str) -> AnnonceBrute {
             .and_then(|t| date_francaise(t.trim()))
     });
     // L'employeur : nom puis présentation, jusqu'à la section suivante.
-    if let Some(i) = lignes.iter().position(|l| normalise(l) == "l'employeur") {
+    if let Some(i) = section_employeur {
         let presentation: Vec<&str> = lignes
             .iter()
-            .skip(i + 2)
+            .skip(if avec_nom { i + 2 } else { i + 1 })
             .take_while(|l| !SECTIONS.contains(&normalise(l).as_str()) && !est_pied(l))
-            .filter(|l| !normalise(l).starts_with("secteur d'activité"))
+            .filter(|l| !est_rubrique_employeur(l))
             .map(String::as_str)
             .collect();
         d.employeur_description = Some(presentation.join("\n")).filter(|p| !p.is_empty());
@@ -272,5 +350,42 @@ mod tests {
             "{desc}"
         );
         assert!(desc.ends_with("Vous intégrez une Feature."), "{desc}");
+    }
+
+    #[test]
+    fn employeur_sans_nom() {
+        let t = "Comptable - CDD (H/F)\nActualisée le 04 décembre 2026\nTenue de la comptabilité.\nCritères de l'offre\nContrat CDD - 8 Mois\nL'employeur\nSecteur d'activité Activités des agents et courtiers d'assurances\nEffectif Non disponible\nL'UMGP Group réunit des acteurs engagés.";
+        let a = analyser(t, "Comptable - CDD (H/F)");
+        assert_eq!(a.employeur_nom, None);
+        assert_eq!(
+            a.details.employeur_secteur.as_deref(),
+            Some("Activités des agents et courtiers d'assurances")
+        );
+        assert_eq!(a.details.employeur_effectif, None);
+        assert_eq!(
+            a.details.employeur_description.as_deref(),
+            Some("L'UMGP Group réunit des acteurs engagés.")
+        );
+    }
+
+    #[test]
+    fn criteres_supplementaires() {
+        let t = "Comptable - CDD (H/F)\nActualisée le 04 décembre 2026\nTenue.\nProfil souhaité\nCompétences\nLogiciels comptables\nSaisir des écritures\nSavoir-être professionnels\nRigueur\nCritères de l'offre\nContrat CDD - 8 Mois\nSalaire Annuel de 25200 Euros à 28200 Euros sur 12 mois\nConditions horaires\n35H/semaine\nTravail en journée\nL'employeur\nACME";
+        let a = analyser(t, "Comptable - CDD (H/F)");
+        let d = &a.details;
+        assert_eq!(d.duree_contrat.as_deref(), Some("8 mois"));
+        assert_eq!(d.duree_travail.as_deref(), Some("35H/semaine"));
+        assert_eq!(d.horaires.as_deref(), Some("Travail en journée"));
+        assert_eq!(
+            d.competences.as_deref(),
+            Some("Logiciels comptables\nSaisir des écritures\nRigueur")
+        );
+        assert!(
+            d.salaire_texte
+                .as_deref()
+                .unwrap()
+                .starts_with("Annuel de 25200")
+        );
+        assert_eq!(a.employeur_nom.as_deref(), Some("ACME"));
     }
 }

@@ -116,8 +116,14 @@ pub struct DetailsOffre {
     pub code_rome: Option<String>,
     /// Durée du travail (« 35H/semaine », « Temps partiel »…).
     pub duree_travail: Option<String>,
-    /// Salaire tel qu'affiché quand il n'est pas chiffré (« À négocier »).
+    /// Salaire tel qu'affiché par la plateforme (« À négocier », « 2 100 – 2 350 € / mois »).
     pub salaire_texte: Option<String>,
+    /// Durée d'un contrat à durée déterminée (« 8 mois »).
+    pub duree_contrat: Option<String>,
+    /// Horaires et conditions de travail (« Travail en journée »).
+    pub horaires: Option<String>,
+    /// Avantages (tickets restaurant, mutuelle…), un par ligne.
+    pub avantages: Option<String>,
     /// Compétences demandées, une par ligne.
     pub competences: Option<String>,
     /// Lien pour postuler.
@@ -148,6 +154,9 @@ impl DetailsOffre {
             code_rome,
             duree_travail,
             salaire_texte,
+            duree_contrat,
+            horaires,
+            avantages,
             competences,
             url_candidature,
             employeur_description,

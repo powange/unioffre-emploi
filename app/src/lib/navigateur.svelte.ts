@@ -59,6 +59,8 @@ class Navigateur {
   }
 
   ouvrir(url: string, source: Source) {
+    // Nouvelle recherche : le bandeau du dernier import ne la concerne plus.
+    this.derniere = null;
     this.source = source;
     this.ouvert = true;
     this.demande = { url, n: ++compteur };
