@@ -5,6 +5,7 @@ mod api_offres;
 mod cles;
 mod commandes;
 mod documents;
+mod liens;
 mod logos;
 mod navigateur;
 mod reglages;
@@ -129,7 +130,7 @@ pub fn run() {
             commandes::sauvegarder_base,
             commandes::lire_reglages,
             commandes::ecrire_reglages,
-            navigateur::liens_plateformes,
+            liens::liens_plateformes,
             navigateur::ouvrir_navigateur,
             navigateur::placer_navigateur,
             navigateur::masquer_navigateur,

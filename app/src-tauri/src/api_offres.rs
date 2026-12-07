@@ -171,7 +171,7 @@ pub async fn chercher_api(
     let departement = unioffre_sources::plateformes::code_lieu_france_travail(&lieu)
         .map(|d| d.trim_end_matches('D').to_owned());
     let commune = if departement.is_none() && actifs.contains(&ServiceApi::FranceTravail) {
-        crate::navigateur::commune(&lieu)
+        crate::liens::commune(&lieu)
             .await
             .and_then(|c| c.get("code")?.as_str().map(str::to_owned))
     } else {
