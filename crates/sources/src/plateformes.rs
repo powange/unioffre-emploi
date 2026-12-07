@@ -68,8 +68,11 @@ pub fn url_recherche_code(
             "https://www.hellowork.com/fr-fr/emploi/recherche.html",
             vec![("k", mots_cles), ("l", lieu), ("ray", rayon)],
         ),
+        // WTTJ ignore désormais les paramètres de recherche (déc. 2026) : on ouvre
+        // le début de son parcours « Trouver un job », que le script du panneau
+        // préremplit avec les mots-clés et le lieu passés ici.
         Source::Wttj => (
-            "https://www.welcometothejungle.com/fr/jobs",
+            "https://www.welcometothejungle.com/fr/get-started/job-title",
             vec![("query", mots_cles), ("aroundQuery", lieu)],
         ),
         Source::LinkedIn => (
@@ -116,6 +119,25 @@ pub fn liens_recherche_code(
             })
         })
         .collect()
+}
+
+/// Vrai si l'URL est sur le site d'une plateforme d'offres (et non celui d'un employeur).
+pub fn est_domaine_plateforme(url: &str) -> bool {
+    Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned))
+        .is_some_and(|h| {
+            [
+                "hellowork.com",
+                "welcometothejungle.com",
+                "linkedin.com",
+                "francetravail.fr",
+                "indeed.com",
+                "apec.fr",
+            ]
+            .iter()
+            .any(|d| h == *d || h.ends_with(&format!(".{d}")))
+        })
 }
 
 /// Vrai si l'URL est celle d'une offre précise (et non d'une liste de résultats).

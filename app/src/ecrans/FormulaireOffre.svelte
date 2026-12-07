@@ -52,11 +52,14 @@
     { cle: "experience", libelle: "Expérience demandée", aide: "ex. 2 ans" },
     { cle: "qualification", libelle: "Qualification / diplôme", aide: "ex. Cadre, Bac+5" },
     { cle: "duree_travail", libelle: "Durée du travail", aide: "ex. 35H/semaine" },
+    { cle: "duree_contrat", libelle: "Durée du contrat", aide: "ex. 8 mois (CDD)" },
+    { cle: "horaires", libelle: "Horaires", aide: "ex. Travail en journée" },
     { cle: "salaire_texte", libelle: "Salaire affiché", aide: "ex. À négocier" },
     { cle: "mise_a_jour_le", libelle: "Mise à jour le", type: "date" },
     { cle: "limite_le", libelle: "Candidater avant le", type: "date" },
     { cle: "url_candidature", libelle: "Lien pour postuler", type: "url", large: true },
     { cle: "competences", libelle: "Compétences", large: true, multi: true },
+    { cle: "avantages", libelle: "Avantages", large: true, multi: true, aide: "ex. tickets restaurant, mutuelle" },
   ];
   const EMPLOYEUR: Champ[] = [
     { cle: "employeur_site", libelle: "Site web", type: "url" },
@@ -68,7 +71,7 @@
   let erreur = $state<string | null>(null);
 
   const texte = (s: string) => (s.trim() ? s.trim() : null);
-  const nombre = (n: number | null) => (typeof n === "number" && Number.isFinite(n) ? n : null);
+  const nombre = (n: number | null) => (typeof n === "number" && Number.isFinite(n) ? Math.round(n) : null);
 
   async function enregistrer(e: SubmitEvent) {
     e.preventDefault();
@@ -133,8 +136,8 @@
         {#each Object.entries(TELETRAVAIL) as [code, libelle] (code)}<option value={code}>{libelle}</option>{/each}
       </select>
     </label>
-    <label class="champ">Salaire min (€/an brut)<input type="number" min="0" step="1000" bind:value={salaireMin} /></label>
-    <label class="champ">Salaire max (€/an brut)<input type="number" min="0" step="1000" bind:value={salaireMax} /></label>
+    <label class="champ">Salaire min (€/an brut)<input type="number" min="0" step="1" bind:value={salaireMin} /></label>
+    <label class="champ">Salaire max (€/an brut)<input type="number" min="0" step="1" bind:value={salaireMax} /></label>
     <label class="champ">Publiée le<input type="date" bind:value={publieeLe} /></label>
     <label class="champ large">Description<textarea bind:value={description}></textarea></label>
   </div>
