@@ -9,7 +9,7 @@ mod enums;
 
 pub use enums::*;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 /// Identifiant interne (clé SQLite).
@@ -185,6 +185,9 @@ pub struct Candidature {
     pub canal: Option<String>,
     pub relance_le: Option<NaiveDate>,
     pub note: Option<String>,
+    /// Date et heure de l'entretien prévu.
+    #[serde(default)]
+    pub entretien_le: Option<NaiveDateTime>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

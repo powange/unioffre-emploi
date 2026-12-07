@@ -156,6 +156,8 @@ export interface CarteSuivi {
   canal: string | null;
   relance_le: string | null;
   note: string | null;
+  /** Date et heure de l'entretien prévu (AAAA-MM-JJTHH:MM:SS). */
+  entretien_le: string | null;
   intitule: string;
   employeur: string | null;
   lieu: string | null;
@@ -182,7 +184,37 @@ export function annonceDeVue(o: OffreVue): AnnonceBrute {
   };
 }
 
-export interface InfosApp { version: string; dossier_donnees: string; nb_offres: number }
+export interface InfosApp {
+  version: string;
+  dossier_donnees: string;
+  nb_offres: number;
+  nb_a_faire: number;
+  nb_suivies: number;
+  /** Date (AAAA-MM-JJ) de la dernière sauvegarde automatique. */
+  derniere_sauvegarde: string | null;
+}
+
+/** Une ligne de « À faire aujourd'hui ». */
+export interface Rappel {
+  offre_id: number;
+  candidature_id: number | null;
+  intitule: string;
+  employeur: string | null;
+  lieu: string | null;
+  date: string | null;
+  entretien_le: string | null;
+  /** Jours écoulés (relance) ou restants (entretien, date limite). */
+  jours: number;
+}
+
+export interface AFaire {
+  relances: Rappel[];
+  entretiens: Rappel[];
+  limites: Rappel[];
+  a_postuler: number;
+  nouvelles: number;
+  urgentes: number;
+}
 
 export const STATUTS: Record<StatutOffre, { libelle: string; fond: string; texte: string }> = {
   nouvelle: { libelle: "Nouvelle", fond: "var(--accent-pale)", texte: "var(--accent-fonce)" },

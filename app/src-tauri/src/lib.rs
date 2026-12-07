@@ -15,6 +15,8 @@ use unioffre_storage::Db;
 
 /// Argument passé par l'entrée de démarrage automatique de Windows.
 pub const ARG_DEMARRAGE_AUTO: &str = "--demarrage-auto";
+/// Sous-dossier des sauvegardes (manuelles et quotidiennes).
+pub const DOSSIER_SAUVEGARDES: &str = "sauvegardes";
 
 /// État partagé : la base locale.
 pub struct Etat {
@@ -57,6 +59,15 @@ pub fn run() {
             let dossier = app.path().app_data_dir()?;
             std::fs::create_dir_all(dossier.join("documents"))?;
             let db = Db::ouvrir(&dossier.join("data.db"))?;
+            // Une sauvegarde par jour, les 7 dernières sont gardées.
+            match db.sauvegarde_quotidienne(
+                &dossier.join(DOSSIER_SAUVEGARDES),
+                chrono::Local::now().date_naive(),
+            ) {
+                Ok(Some(chemin)) => log::info!("sauvegarde quotidienne : {}", chemin.display()),
+                Ok(None) => {}
+                Err(e) => log::warn!("sauvegarde quotidienne impossible : {e}"),
+            }
             let reglages = reglages::Reglages::lire(&dossier);
             app.manage(Etat {
                 db: Mutex::new(db),
@@ -99,6 +110,8 @@ pub fn run() {
             commandes::deplacer_candidature,
             commandes::completer_candidature,
             commandes::retirer_du_suivi,
+            commandes::noter_relance,
+            commandes::a_faire,
             commandes::sauvegarder_base,
             commandes::lire_reglages,
             commandes::ecrire_reglages,

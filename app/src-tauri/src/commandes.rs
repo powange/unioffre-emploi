@@ -6,7 +6,7 @@ use tauri::State;
 use unioffre_core::{
     AnnonceBrute, Contrat, Id, Salaire, StatutCandidature, StatutOffre, Teletravail,
 };
-use unioffre_storage::{CarteSuivi, NouvelleOffre, OffreVue, ResultatImport};
+use unioffre_storage::{AFaire, CarteSuivi, NouvelleOffre, OffreVue, ResultatImport};
 
 /// Erreur renvoyée à l'interface sous forme de texte.
 #[derive(Debug, thiserror::Error)]
@@ -36,14 +36,33 @@ pub struct InfosApp {
     version: String,
     dossier_donnees: String,
     nb_offres: i64,
+    /// Choses à faire aujourd'hui (relances, entretiens proches, dates limites).
+    nb_a_faire: usize,
+    /// Candidatures en cours (hors refusées et abandonnées).
+    nb_suivies: i64,
+    /// Date de la dernière sauvegarde automatique.
+    derniere_sauvegarde: Option<String>,
 }
 
 #[tauri::command]
 pub async fn infos_app(app: tauri::AppHandle, etat: State<'_, Etat>) -> Resultat<InfosApp> {
+    let db = verrou(&etat)?;
     Ok(InfosApp {
         version: app.package_info().version.to_string(),
         dossier_donnees: etat.dossier_donnees.display().to_string(),
-        nb_offres: verrou(&etat)?.compter_offres()?,
+        nb_offres: db.compter_offres()?,
+        nb_a_faire: db.a_faire(chrono::Local::now().date_naive())?.urgentes,
+        nb_suivies: db.compter_suivies()?,
+        derniere_sauvegarde: unioffre_storage::sauvegardes(
+            &etat.dossier_donnees.join(crate::DOSSIER_SAUVEGARDES),
+        )
+        .last()
+        .and_then(|p| {
+            p.file_stem()?
+                .to_str()?
+                .strip_prefix("data-")
+                .map(str::to_owned)
+        }),
     })
 }
 
@@ -250,7 +269,7 @@ pub async fn supprimer_offre(id: Id, etat: State<'_, Etat>) -> Resultat<()> {
 #[tauri::command]
 pub async fn sauvegarder_base(etat: State<'_, Etat>) -> Resultat<String> {
     let horodatage = chrono::Local::now().format("%Y%m%d-%H%M%S");
-    let dossier = etat.dossier_donnees.join("sauvegardes");
+    let dossier = etat.dossier_donnees.join(crate::DOSSIER_SAUVEGARDES);
     std::fs::create_dir_all(&dossier).map_err(|e| Erreur::Autre(e.to_string()))?;
     let chemin = dossier.join(format!("data-{horodatage}.db"));
     verrou(&etat)?.sauvegarder(&chemin)?;
@@ -299,6 +318,7 @@ pub async fn completer_candidature(
     postulee_le: Option<chrono::NaiveDate>,
     canal: Option<String>,
     note: Option<String>,
+    entretien_le: Option<chrono::NaiveDateTime>,
     etat: State<'_, Etat>,
 ) -> Resultat<()> {
     let propre = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
@@ -307,7 +327,22 @@ pub async fn completer_candidature(
         postulee_le,
         propre(canal).as_deref(),
         propre(note).as_deref(),
+        entretien_le,
     )?)
+}
+
+/// Note une relance faite aujourd'hui (la carte passe en « Relancée »).
+#[tauri::command]
+pub async fn noter_relance(id: Id, etat: State<'_, Etat>) -> Resultat<()> {
+    let aujourdhui = chrono::Local::now().date_naive();
+    Ok(verrou(&etat)?.noter_relance(id, aujourdhui)?)
+}
+
+/// Liste « À faire aujourd'hui ».
+#[tauri::command]
+pub async fn a_faire(etat: State<'_, Etat>) -> Resultat<AFaire> {
+    let aujourdhui = chrono::Local::now().date_naive();
+    Ok(verrou(&etat)?.a_faire(aujourdhui)?)
 }
 
 /// Retire l'offre du suivi ; l'offre reste dans « Mes offres ».
