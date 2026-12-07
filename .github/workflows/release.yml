@@ -1,33 +1,63 @@
 name: Release
 
-# Pousser un tag vX.Y.Z publie l'installeur Windows signé et le latest.json
-# lu par la mise à jour automatique de l'appli.
+# Publication automatique : à chaque fusion sur main, si la version de
+# Cargo.toml n'a pas encore de tag vX.Y.Z, ce workflow crée le tag et la
+# GitHub Release avec l'installeur Windows signé et le latest.json lu par la
+# mise à jour automatique de l'appli. Pour publier une nouvelle version, il
+# suffit donc de monter la version dans une PR et de la fusionner.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  version:
+    name: Version à publier ?
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      publier: ${{ steps.v.outputs.publier }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: v
+        run: |
+          version=$(grep -m1 -E '^version = ' Cargo.toml | cut -d '"' -f2)
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "Le tag $tag existe déjà : rien à publier."
+            echo "publier=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nouvelle version : $tag"
+            echo "publier=true" >> "$GITHUB_OUTPUT"
+          fi
+
   publier:
-    name: Publier ${{ github.ref_name }}
+    name: Publier ${{ needs.version.outputs.tag }}
+    needs: version
+    if: needs.version.outputs.publier == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
 
-      - name: Vérifier que le tag correspond à la version du workspace
+      - name: Vérifier la cohérence des versions et la clé publique
         shell: bash
         run: |
-          version=$(grep -m1 -E '^version = ' Cargo.toml | cut -d '"' -f2)
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version $version de Cargo.toml"
+          cargo_v=$(grep -m1 -E '^version = ' Cargo.toml | cut -d '"' -f2)
+          npm_v=$(node -p "require('./app/package.json').version")
+          if [ "$cargo_v" != "$npm_v" ]; then
+            echo "::error::Version Cargo.toml ($cargo_v) différente de app/package.json ($npm_v)"
             exit 1
           fi
-
-      - name: Vérifier que la clé publique de mise à jour est configurée
-        shell: bash
-        run: |
           if grep -q A_REMPLACER app/src-tauri/tauri.conf.json; then
             echo "::error::Renseigner plugins.updater.pubkey dans app/src-tauri/tauri.conf.json"
             exit 1
@@ -51,11 +81,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: app
-          tagName: ${{ github.ref_name }}
-          releaseName: Unioffre Emploi ${{ github.ref_name }}
-          releaseBody: Voir les nouveautés ci-dessous. L'appli installée se met à jour toute seule.
+          tagName: ${{ needs.version.outputs.tag }}
+          releaseCommitish: ${{ github.sha }}
+          releaseName: Unioffre Emploi ${{ needs.version.outputs.tag }}
+          releaseBody: L'appli installée se met à jour toute seule. Pour une première installation, téléchargez le fichier -setup.exe ci-dessous.
           releaseDraft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(needs.version.outputs.tag, '-') }}
           generateReleaseNotes: true
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
