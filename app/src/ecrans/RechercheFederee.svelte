@@ -1,6 +1,8 @@
 <script lang="ts">
   import { api } from "../lib/api";
+  import { navigateur } from "../lib/navigateur.svelte";
   import type { LienRecherche } from "../lib/types";
+  import LogoPlateforme from "./LogoPlateforme.svelte";
 
   const CLE = "recherche.derniere";
   const derniere = JSON.parse(localStorage.getItem(CLE) ?? "{}") as { mots?: string; lieu?: string };
@@ -17,14 +19,6 @@
     api.liensPlateformes(m, l).then((r) => (liens = r)).catch((e) => (erreur = String(e)));
   });
 
-  async function ouvrir(url: string) {
-    erreur = null;
-    try {
-      await api.ouvrirNavigateur(url);
-    } catch (e) {
-      erreur = String(e);
-    }
-  }
 </script>
 
 <section class="carte bloc">
@@ -35,12 +29,19 @@
   </div>
   <div class="plateformes">
     {#each liens as l (l.source)}
-      <button class="bouton secondaire" disabled={!mots.trim()} onclick={() => ouvrir(l.url)}>{l.libelle}</button>
+      <button
+        class="bouton secondaire plateforme"
+        class:active={navigateur.ouvert && navigateur.source === l.source}
+        disabled={!mots.trim()}
+        onclick={() => navigateur.ouvrir(l.url, l.source)}
+      >
+        <LogoPlateforme source={l.source} />{l.libelle}
+      </button>
     {/each}
   </div>
   <p class="doux">
-    La recherche s'ouvre dans une fenêtre à part, où vous naviguez comme d'habitude. Dès qu'une offre y est affichée,
-    le bouton « Importer cette offre » apparaît ci-dessous. Astuce : placez les deux fenêtres côte à côte (touche Windows + flèche).
+    Les résultats de la plateforme s'affichent à droite, où vous naviguez comme d'habitude. Dès qu'une offre y est
+    ouverte, le bouton « Importer cette offre » apparaît au-dessus de la page.
   </p>
   {#if erreur}<p role="alert">Erreur : {erreur}</p>{/if}
 </section>
@@ -51,5 +52,7 @@
   .ligne .champ { flex: 1 1 200px; }
   .ligne .mots { flex: 2 1 280px; }
   .plateformes { display: flex; gap: 8px; flex-wrap: wrap; }
+  .plateforme { display: inline-flex; align-items: center; gap: 8px; }
+  .plateforme.active { border-color: var(--accent); color: var(--accent-fonce); background: var(--accent-pale); }
   .doux { margin: 0; color: var(--texte-doux); font-size: 13px; }
 </style>

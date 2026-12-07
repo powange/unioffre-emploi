@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { listen } from "@tauri-apps/api/event";
+  import { untrack } from "svelte";
   import { readText } from "@tauri-apps/plugin-clipboard-manager";
   import { api } from "../lib/api";
-  import { SOURCES, type AnnonceBrute, type PageAffichee } from "../lib/types";
+  import { navigateur } from "../lib/navigateur.svelte";
+  import { SOURCES, type AnnonceBrute } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
 
   let { onImportee }: { onImportee: () => void } = $props();
@@ -21,14 +21,17 @@
   let texteColle = $state("");
   let etape = $state<Etape>({ nom: "saisie" });
   let cle = 0;
-  /** Offre affichée dans la fenêtre de recherche, prête à être importée. */
-  let offreAffichee = $state<string | null>(null);
+  /** Offre affichée dans le panneau de recherche, prête à être importée. */
+  const offreAffichee = $derived(navigateur.page?.est_offre ? navigateur.page.url : null);
 
-  onMount(() => {
-    const arret = listen<PageAffichee>("navigateur-url", (e) => {
-      offreAffichee = e.payload?.est_offre ? e.payload.url : null;
+  // « Importer cette offre » cliqué dans la barre du panneau.
+  $effect(() => {
+    const d = navigateur.aImporter;
+    if (!d) return;
+    untrack(() => {
+      lien = d.url;
+      void lancer();
     });
-    return () => void arret.then((f) => f());
   });
 
   /** Importe directement le lien présent dans le presse-papier. */
@@ -95,7 +98,7 @@
 <section class="carte import">
   {#if offreAffichee}
     <div class="affichee" role="status">
-      <span><strong>Offre ouverte dans la fenêtre de recherche</strong><br /><span class="url">{offreAffichee}</span></span>
+      <span><strong>Offre ouverte dans le panneau de recherche</strong><br /><span class="url">{offreAffichee}</span></span>
       <button class="bouton" disabled={etape.nom === "lecture"} onclick={importerAffichee}>Importer cette offre</button>
     </div>
   {/if}
