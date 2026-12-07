@@ -9,8 +9,15 @@
   let {
     initial = annonceVide(),
     titre = "Nouvelle offre",
+    offreId = null,
     onEnregistree,
-  }: { initial?: AnnonceBrute; titre?: string; onEnregistree: (offreId: number, dejaImportee: boolean) => void } = $props();
+  }: {
+    initial?: AnnonceBrute;
+    titre?: string;
+    /** Offre existante à modifier (sinon une nouvelle offre est enregistrée). */
+    offreId?: number | null;
+    onEnregistree: (offreId: number, dejaImportee: boolean) => void;
+  } = $props();
 
   // Copie modifiable de l'annonce reçue (le formulaire est recréé à chaque nouvel import).
   const depart = untrack(() => $state.snapshot(initial));
@@ -67,7 +74,7 @@
     try {
       const min = nombre(salaireMin);
       const max = nombre(salaireMax);
-      const r = await api.importer({
+      const annonce: AnnonceBrute = {
         ...depart,
         source: depart.source ?? "manuelle",
         intitule: intitule.trim(),
@@ -82,8 +89,14 @@
         employeur_site: texte(details.employeur_site),
         reference: texte(details.numero),
         details: Object.fromEntries(Object.entries(details).map(([k, v]) => [k, texte(v)])) as unknown as DetailsOffre,
-      });
-      onEnregistree(r.offre_id, r.deja_importee);
+      };
+      if (offreId != null) {
+        await api.modifierOffre(offreId, annonce);
+        onEnregistree(offreId, false);
+      } else {
+        const r = await api.importer(annonce);
+        onEnregistree(r.offre_id, r.deja_importee);
+      }
     } catch (err) {
       erreur = String(err);
     } finally {

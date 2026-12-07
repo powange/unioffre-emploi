@@ -14,7 +14,7 @@ use tauri::webview::{Cookie, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl};
 use unioffre_core::Source;
 use unioffre_sources::affichee::{self, PageAffichee as OffreAffichee};
-use unioffre_sources::plateformes::{LienRecherche, est_page_offre, liens_recherche};
+use unioffre_sources::plateformes::{LienRecherche, est_page_offre, liens_recherche_code};
 
 const LABEL: &str = "navigateur";
 const FENETRE: &str = "main";
@@ -51,8 +51,49 @@ pub struct Cadre {
 }
 
 #[tauri::command]
-pub async fn liens_plateformes(mots_cles: String, lieu: String) -> Vec<LienRecherche> {
-    liens_recherche(&mots_cles, &lieu)
+pub async fn liens_plateformes(
+    mots_cles: String,
+    lieu: String,
+    rayon: Option<u32>,
+) -> Vec<LienRecherche> {
+    let code = code_lieu_ft(&lieu).await;
+    liens_recherche_code(&mots_cles, &lieu, code.as_deref(), rayon)
+}
+
+/// Code de lieu France Travail : département saisi tel quel, sinon code INSEE
+/// de la commune (ou du code postal) trouvé sur geo.api.gouv.fr.
+async fn code_lieu_ft(lieu: &str) -> Option<String> {
+    let lieu = lieu.trim();
+    if lieu.is_empty() {
+        return None;
+    }
+    if let Some(c) = unioffre_sources::plateformes::code_lieu_france_travail(lieu) {
+        return Some(c);
+    }
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .ok()?;
+    let cle = if lieu.len() == 5 && lieu.chars().all(|c| c.is_ascii_digit()) {
+        "codePostal"
+    } else {
+        "nom"
+    };
+    let communes: Vec<serde_json::Value> = client
+        .get("https://geo.api.gouv.fr/communes")
+        .query(&[
+            (cle, lieu),
+            ("fields", "code"),
+            ("boost", "population"),
+            ("limit", "1"),
+        ])
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    communes.first()?.get("code")?.as_str().map(str::to_owned)
 }
 
 fn panneau(app: &AppHandle) -> Option<Webview> {
@@ -211,9 +252,12 @@ struct Envoi {
 
 #[derive(Clone, Serialize)]
 struct Importee {
+    offre_id: unioffre_core::Id,
     intitule: String,
     employeur: Option<String>,
     deja_importee: bool,
+    /// Offre déjà importée, complétée avec la fiche détaillée.
+    completee: bool,
 }
 
 /// Navigation demandée par le panneau : les envois du bouton « Importer »
@@ -278,19 +322,37 @@ async fn importer_envoi(app: AppHandle, donnees: String) {
         .ok_or_else(|| "appli en cours de démarrage".to_owned())
         .and_then(|etat| {
             let mut db = etat.db.lock().map_err(|_| "base verrouillée".to_owned())?;
-            db.importer_annonce(&annonce).map_err(|e| e.to_string())
+            let mut r = db.importer_annonce(&annonce).map_err(|e| e.to_string())?;
+            // Fiche d'offre d'une offre déjà importée depuis sa carte : on la complète.
+            let completee = r.deja_importee
+                && !envoi.page.carte
+                && db
+                    .completer_offre(r.offre_id, &annonce)
+                    .map_err(|e| e.to_string())?;
+            if completee {
+                r.deja_importee = false;
+            }
+            Ok::<_, String>((r, completee))
         });
     match resultat {
-        Ok(r) => {
+        Ok((r, completee)) => {
             let _ = app.emit(
                 EVT_IMPORTEE,
                 Importee {
+                    offre_id: r.offre_id,
                     intitule: annonce.intitule.clone(),
                     employeur: annonce.employeur_nom.clone(),
                     deja_importee: r.deja_importee,
+                    completee,
                 },
             );
-            let etat = if r.deja_importee { "doublon" } else { "ok" };
+            let etat = if r.deja_importee {
+                "doublon"
+            } else if completee {
+                "completee"
+            } else {
+                "ok"
+            };
             signaler(&app, &envoi.cle, etat, &annonce.intitule);
         }
         Err(e) => {

@@ -109,6 +109,25 @@ export interface OffreVue extends Offre {
   sources: { source: Source; url: string | null }[];
 }
 
+/** Annonce modifiable reprenant une offre enregistrée. */
+export function annonceDeVue(o: OffreVue): AnnonceBrute {
+  const s = o.sources.find((x) => x.url) ?? o.sources[0];
+  return {
+    ...annonceVide(),
+    source: s?.source ?? "manuelle",
+    url: s?.url ?? null,
+    intitule: o.intitule,
+    employeur_nom: o.employeur,
+    lieu: o.lieu,
+    contrat: o.contrat,
+    teletravail: o.teletravail,
+    salaire: o.salaire,
+    description: o.description,
+    publiee_le: o.publiee_le,
+    details: { ...detailsVides(), ...o.details },
+  };
+}
+
 export interface InfosApp { version: string; dossier_donnees: string; nb_offres: number }
 
 export const STATUTS: Record<StatutOffre, { libelle: string; fond: string; texte: string }> = {

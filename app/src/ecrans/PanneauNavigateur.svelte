@@ -88,8 +88,16 @@
     {/if}
     {#if navigateur.derniere}
       <span class="importee" role="status">
-        {navigateur.derniere.deja_importee ? "Déjà dans vos offres" : "Importée"} : {navigateur.derniere.intitule}
+        {navigateur.derniere.completee
+          ? "Offre complétée"
+          : navigateur.derniere.deja_importee
+            ? "Déjà dans vos offres"
+            : "Importée"} : {navigateur.derniere.intitule}
       </span>
+      <button
+        class="bouton secondaire petit"
+        title="Vérifier ou corriger l'offre enregistrée"
+        onclick={() => navigateur.derniere && navigateur.modifier(navigateur.derniere.offre_id)}>Modifier</button>
     {/if}
     <span class="espace"></span>
     <button

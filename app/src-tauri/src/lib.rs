@@ -85,6 +85,8 @@ pub fn run() {
             commandes::analyser_url,
             commandes::analyser_texte,
             commandes::importer_annonce,
+            commandes::lire_offre,
+            commandes::modifier_offre,
             commandes::creer_offre,
             commandes::changer_statut,
             commandes::supprimer_offre,

@@ -5,17 +5,20 @@
   import LogoPlateforme from "./LogoPlateforme.svelte";
 
   const CLE = "recherche.derniere";
-  const derniere = JSON.parse(localStorage.getItem(CLE) ?? "{}") as { mots?: string; lieu?: string };
+  const derniere = JSON.parse(localStorage.getItem(CLE) ?? "{}") as { mots?: string; lieu?: string; rayon?: number };
 
   let mots = $state(derniere.mots ?? "");
   let lieu = $state(derniere.lieu ?? "");
+  /** Rayon autour du lieu, en km (0 = lieu exact), comme sur France Travail. */
+  const RAYONS = [0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+  let rayon = $state<number>(RAYONS.includes(derniere.rayon ?? -1) ? derniere.rayon! : 10);
   /** Plateformes proposées : toujours affichées, le lien est calculé par l'appli. */
   const PLATEFORMES: Source[] = ["france_travail", "hellowork", "wttj", "linkedin"];
 
   async function ouvrir(source: Source) {
     erreur = null;
     try {
-      const l = (await api.liensPlateformes(mots, lieu)).find((x) => x.source === source);
+      const l = (await api.liensPlateformes(mots, lieu, rayon)).find((x) => x.source === source);
       if (l) navigateur.ouvrir(l.url, source);
       else erreur = "plateforme indisponible";
     } catch (e) {
@@ -27,7 +30,8 @@
   $effect(() => {
     const m = mots;
     const l = lieu;
-    localStorage.setItem(CLE, JSON.stringify({ mots: m, lieu: l }));
+    const r = rayon;
+    localStorage.setItem(CLE, JSON.stringify({ mots: m, lieu: l, rayon: r }));
   });
 
 </script>
@@ -36,7 +40,12 @@
   <h2>Rechercher sur les plateformes</h2>
   <div class="ligne">
     <label class="champ mots">Mots-clés ou métier<input bind:value={mots} placeholder="ex. développeur Rust" /></label>
-    <label class="champ">Lieu<input bind:value={lieu} placeholder="ex. Lyon" /></label>
+    <label class="champ">Lieu<input bind:value={lieu} placeholder="ex. Marseille, 13001 ou 13" /></label>
+    <label class="champ rayon"
+      >Rayon<select bind:value={rayon} disabled={!lieu.trim()} title="Distance autour du lieu (France Travail, HelloWork, Indeed)">
+        {#each RAYONS as r (r)}<option value={r}>{r === 0 ? "Lieu exact" : `${r} km`}</option>{/each}
+      </select></label
+    >
   </div>
   <div class="plateformes">
     {#each PLATEFORMES as source (source)}
@@ -63,6 +72,7 @@
   .ligne { display: flex; gap: 12px; flex-wrap: wrap; }
   .ligne .champ { flex: 1 1 200px; }
   .ligne .mots { flex: 2 1 280px; }
+  .ligne .rayon { flex: 0 1 130px; }
   .plateformes { display: flex; gap: 8px; flex-wrap: wrap; }
   .plateforme { display: inline-flex; align-items: center; gap: 8px; }
   .plateforme.active { border-color: var(--accent); color: var(--accent-fonce); background: var(--accent-pale); }

@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { api, dansTauri } from "../lib/api";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { CONTRATS, SOURCES, STATUTS, TELETRAVAIL, type OffreVue, type StatutOffre } from "../lib/types";
+  import { CONTRATS, SOURCES, STATUTS, TELETRAVAIL, annonceDeVue, type OffreVue, type StatutOffre } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
   import ImportLien from "./ImportLien.svelte";
   import Modale from "./Modale.svelte";
@@ -18,13 +18,34 @@
   let offres = $state<OffreVue[]>([]);
   let erreur = $state<string | null>(null);
   /** Fenêtre modale ouverte : import par lien ou saisie à la main. */
-  let modale = $state<null | { type: "import"; aCompleter: AnnonceBrute | null; n: number } | { type: "saisie" }>(null);
+  let modale = $state<
+    | null
+    | { type: "import"; aCompleter: AnnonceBrute | null; n: number }
+    | { type: "saisie" }
+    | { type: "edition"; id: number; annonce: AnnonceBrute; n: number }
+  >(null);
   let n = 0;
 
   // Offre du panneau illisible : la fenêtre d'import s'ouvre pour la compléter.
   $effect(() => {
     const v = navigateur.aVerifier;
     if (v) modale = { type: "import", aCompleter: v.annonce, n: ++n };
+  });
+
+  /** Ouvre l'offre enregistrée dans le formulaire de modification. */
+  async function modifier(id: number) {
+    try {
+      const o = await api.lireOffre(id);
+      modale = { type: "edition", id, annonce: annonceDeVue(o), n: ++n };
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  // « Modifier » dans la barre du panneau, juste après un import.
+  $effect(() => {
+    const m = navigateur.aModifier;
+    if (m) void modifier(m.id);
   });
 
   async function apresAjout() {
@@ -108,6 +129,20 @@
         }}
       />
     </Modale>
+  {:else if modale?.type === "edition"}
+    {#key modale.n}
+      <Modale titre="Modifier l'offre" onFermer={() => (modale = null)}>
+        <FormulaireOffre
+          titre={modale.annonce.intitule}
+          initial={modale.annonce}
+          offreId={modale.id}
+          onEnregistree={async () => {
+            modale = null;
+            await apresAjout();
+          }}
+        />
+      </Modale>
+    {/key}
   {/if}
 
   <h2>Mes offres</h2>
@@ -158,6 +193,8 @@
                 {/if}
               {/each}
             </div>
+            <div class="droite">
+            <button class="bouton secondaire" onclick={() => modifier(o.id)}>Modifier</button>
             <label class="champ statut">
               Statut
               <select value={o.statut} onchange={(e) => changerStatut(o, e.currentTarget.value as StatutOffre)}>
@@ -166,6 +203,7 @@
                 {/each}
               </select>
             </label>
+            </div>
           </div>
         </li>
       {/each}
@@ -205,6 +243,8 @@
   .sources { display: flex; gap: 6px; flex-wrap: wrap; }
   .lien-source { border: 0; cursor: pointer; }
   .lien-source:hover { background: var(--accent-pale); color: var(--accent-fonce); }
+  .droite { display: flex; align-items: center; gap: 12px; }
+  .droite .bouton { height: 36px; }
   .statut { flex-direction: row; align-items: center; }
   .statut select { height: 36px; }
 </style>

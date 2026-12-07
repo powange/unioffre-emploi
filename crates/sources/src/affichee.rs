@@ -69,6 +69,9 @@ pub fn annonce(page: &PageAffichee) -> Option<AnnonceBrute> {
                 if page.carte && a.employeur_nom.is_none() {
                     a.employeur_nom = employeur_de_carte(&texte, &a.intitule);
                 }
+                if page.carte && a.lieu.is_none() {
+                    a.lieu = lieu_de_carte(&texte);
+                }
                 a
             }
         }
@@ -82,6 +85,30 @@ pub fn annonce(page: &PageAffichee) -> Option<AnnonceBrute> {
     a.id_source = crate::id_depuis_url(url).or(a.id_source);
     a.url = Some(crate::url_normalisee(url));
     Some(a)
+}
+
+/// Ligne « EMPLOYEUR - 33 - BORDEAUX » des cartes France Travail → « Bordeaux (33) ».
+fn lieu_de_carte(texte: &str) -> Option<String> {
+    texte.lines().find_map(|l| {
+        let parties: Vec<&str> = l.split(" - ").map(str::trim).collect();
+        let i = parties.iter().position(|p| {
+            (p.len() == 2 || p.len() == 3)
+                && p.chars().all(|c| c.is_ascii_alphanumeric())
+                && p.chars().any(|c| c.is_ascii_digit())
+        })?;
+        let ville = parties.get(i + 1).filter(|v| !v.is_empty())?;
+        let ville: String = ville
+            .split_whitespace()
+            .map(|m| {
+                let mut c = m.chars();
+                c.next().map_or(String::new(), |p| {
+                    p.to_uppercase().collect::<String>() + &c.as_str().to_lowercase()
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        Some(format!("{ville} ({})", parties[i]))
+    })
 }
 
 /// Sur une carte de résultats, l'employeur est en général la première ligne
@@ -170,6 +197,7 @@ mod tests {
         };
         let a = annonce(&page).unwrap();
         assert_eq!(a.employeur_nom.as_deref(), Some("RHODANIENNE DE TRANSIT"));
+        assert_eq!(a.lieu.as_deref(), Some("Marseille 15e Arrondissement (13)"));
     }
 
     #[test]

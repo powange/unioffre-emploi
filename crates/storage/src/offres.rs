@@ -102,6 +102,42 @@ pub(crate) fn creer_offre(conn: &Connection, n: &NouvelleOffre) -> Resultat<Id> 
     Ok(id)
 }
 
+pub(crate) fn mettre_a_jour_offre(conn: &Connection, id: Id, n: &NouvelleOffre) -> Resultat<()> {
+    let details = (n.details != DetailsOffre::default())
+        .then(|| serde_json::to_string(&n.details))
+        .transpose()
+        .map_err(|e| Erreur::Valeur(e.to_string()))?;
+    let modifiees = conn.execute(
+        "UPDATE offres SET intitule = ?2, employeur_id = ?3, lieu = ?4, contrat = ?5, \
+         teletravail = ?6, salaire_min = ?7, salaire_max = ?8, description = ?9, \
+         publiee_le = ?10, details = ?11, modifiee_le = ?12 WHERE id = ?1",
+        params![
+            id,
+            n.intitule,
+            n.employeur_id,
+            n.lieu,
+            n.contrat.map(|c| c.code()),
+            n.teletravail.map(|t| t.code()),
+            n.salaire.and_then(|s| s.min),
+            n.salaire.and_then(|s| s.max),
+            n.description,
+            n.publiee_le,
+            details,
+            Utc::now(),
+        ],
+    )?;
+    if modifiees == 0 {
+        return Err(Erreur::Valeur(format!("offre {id} introuvable")));
+    }
+    conn.execute("DELETE FROM offres_fts WHERE rowid = ?1", [id])?;
+    conn.execute(
+        "INSERT INTO offres_fts (rowid, intitule, employeur, lieu, description) \
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![id, n.intitule, n.employeur_nom, n.lieu, n.description],
+    )?;
+    Ok(())
+}
+
 /// Retrouve un employeur par nom normalisé, ou le crée.
 pub(crate) fn employeur_par_nom(
     conn: &Connection,
