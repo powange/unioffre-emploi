@@ -1,0 +1,30 @@
+[package]
+name = "unioffre-emploi"
+description = "Unioffre Emploi : toutes vos offres d'emploi et candidatures au même endroit."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "unioffre_emploi_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+unioffre-core.workspace = true
+unioffre-storage.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+tauri = { version = "2.13", features = [] }
+tauri-plugin-log = "2.10"
+tauri-plugin-process = "2.4"
+tauri-plugin-single-instance = "2"
+
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+tauri-plugin-updater = "2.14"

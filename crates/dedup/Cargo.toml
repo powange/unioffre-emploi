@@ -1,0 +1,10 @@
+[package]
+name = "unioffre-dedup"
+description = "Normalisation et rapprochement des annonces d'emploi entre plateformes."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+unicode-normalization.workspace = true

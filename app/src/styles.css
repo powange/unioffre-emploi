@@ -1,0 +1,57 @@
+/* Jetons repris des maquettes Unioffre Emploi */
+:root {
+  --fond: #f6f7f9;
+  --surface: #ffffff;
+  --bordure: #e3e6ea;
+  --bordure-champ: #cdd2d8;
+  --texte: #16191d;
+  --texte-2: #3d434d;
+  --texte-doux: #5a6270;
+  --accent: #1f5bd6;
+  --accent-fonce: #163f96;
+  --accent-pale: #e4eefc;
+  --accent-tres-pale: #f2f6fd;
+  --neutre-pale: #eef1f5;
+  --alerte-fond: #fff4db;
+  --alerte-texte: #6b4600;
+  --succes-fond: #e3f4e8;
+  --succes-texte: #1e6b3a;
+  --danger-fond: #fbe9e6;
+  --danger-texte: #8e2f21;
+  --violet-fond: #eee9fc;
+  --violet-texte: #4a2fa8;
+  --rayon: 10px;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--texte);
+  background: var(--fond);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); }
+a:hover { color: var(--accent-fonce); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+h1 { margin: 0; font-size: 24px; font-weight: 700; }
+h2 { margin: 0; font-size: 18px; font-weight: 700; }
+
+.champ { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 12px; color: var(--texte-doux); }
+.champ input, .champ select, .champ textarea {
+  height: 44px; padding: 0 14px; border: 1px solid var(--bordure-champ); border-radius: var(--rayon);
+  font-size: 15px; font-weight: 400; color: var(--texte); background: var(--surface);
+}
+.champ textarea { height: auto; min-height: 120px; padding: 10px 14px; resize: vertical; }
+
+.bouton { height: 40px; padding: 0 16px; border-radius: var(--rayon); border: 0; background: var(--accent); color: #fff; font-weight: 600; }
+.bouton:hover { background: var(--accent-fonce); }
+.bouton.secondaire { background: var(--surface); color: var(--accent-fonce); border: 1px solid var(--accent); }
+.bouton.lien { background: none; color: var(--accent-fonce); text-decoration: underline; padding: 0 8px; }
+.bouton:disabled { opacity: .6; cursor: default; }
+
+.carte { background: var(--surface); border: 1px solid var(--bordure); border-radius: 12px; padding: 20px; }
+.etiquette { font-size: 12px; font-weight: 600; color: var(--texte-doux); text-transform: uppercase; letter-spacing: .04em; }
+.pastille { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--neutre-pale); color: var(--texte-2); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
