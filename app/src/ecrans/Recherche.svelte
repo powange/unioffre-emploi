@@ -15,11 +15,18 @@
   import LogoPlateforme from "./LogoPlateforme.svelte";
   import PanneauNavigateur from "./PanneauNavigateur.svelte";
   import { navigateur } from "../lib/navigateur.svelte";
+  import { PERIODES, TRIS, appliquer, filtres } from "../lib/filtres.svelte";
 
   let { onChange }: { onChange: () => void } = $props();
 
   let requete = $state("");
   let offres = $state<OffreVue[]>([]);
+  /** Offres affichées : filtrées et triées selon la barre de filtres. */
+  const visibles = $derived(appliquer(offres, filtres.valeur));
+  /** Plateformes présentes dans mes offres (pour le filtre). */
+  const plateformesConnues = $derived(
+    [...new Set(offres.flatMap((o) => o.sources.map((s) => s.source)))].filter((s) => s !== "manuelle"),
+  );
   let erreur = $state<string | null>(null);
   /** Fenêtre modale ouverte : import par lien ou saisie à la main. */
   let modale = $state<
@@ -253,6 +260,20 @@
       <Modale titre={modale.offre.intitule} onFermer={() => (modale = null)}>
         <FicheOffre
           offre={modale.offre}
+          position={visibles.findIndex((x) => modale?.type === "fiche" && x.id === modale.offre.id)}
+          total={visibles.length}
+          onAller={(pas) => {
+            if (modale?.type !== "fiche") return;
+            const i = visibles.findIndex((x) => modale?.type === "fiche" && x.id === modale.offre.id);
+            const cible = visibles[i + pas];
+            if (cible) void voir(cible.id);
+          }}
+          onStatut={async (statut) => {
+            if (modale?.type !== "fiche") return;
+            const id = modale.offre.id;
+            await changerStatut(modale.offre, statut);
+            await voir(id);
+          }}
           onModifier={() => modale?.type === "fiche" && modifier(modale.offre.id)}
           onSuivre={async () => {
             if (modale?.type !== "fiche") return;
@@ -287,6 +308,66 @@
     <input type="search" bind:value={requete} oninput={charger} placeholder="ex. développeur Rust" />
   </label>
 
+  {#if dansTauri && offres.length}
+    <div class="filtres" role="group" aria-label="Filtres">
+      <label class="champ mini">Statut
+        <select bind:value={filtres.valeur.statut} onchange={() => filtres.enregistrer()}>
+          <option value="toutes">Tous</option>
+          <option value="en_cours">En cours (hors refusées et archivées)</option>
+          {#each Object.entries(STATUTS) as [code, st] (code)}<option value={code}>{st.libelle}</option>{/each}
+        </select>
+      </label>
+      <label class="champ mini">Plateforme
+        <select bind:value={filtres.valeur.source} onchange={() => filtres.enregistrer()}>
+          <option value="toutes">Toutes</option>
+          {#each plateformesConnues as src (src)}<option value={src}>{SOURCES[src]}</option>{/each}
+        </select>
+      </label>
+      <label class="champ mini">Contrat
+        <select bind:value={filtres.valeur.contrat} onchange={() => filtres.enregistrer()}>
+          <option value="tous">Tous</option>
+          {#each Object.entries(CONTRATS) as [code, lib] (code)}<option value={code}>{lib}</option>{/each}
+        </select>
+      </label>
+      <label class="champ mini">Télétravail
+        <select bind:value={filtres.valeur.teletravail} onchange={() => filtres.enregistrer()}>
+          <option value="tous">Tous</option>
+          {#each Object.entries(TELETRAVAIL) as [code, lib] (code)}<option value={code}>{lib}</option>{/each}
+        </select>
+      </label>
+      <label class="champ mini">Date
+        <select bind:value={filtres.valeur.periode} onchange={() => filtres.enregistrer()}>
+          {#each Object.entries(PERIODES) as [code, lib] (code)}<option value={code}>{lib}</option>{/each}
+        </select>
+      </label>
+      <label class="champ mini">Trier par
+        <select bind:value={filtres.valeur.tri} onchange={() => filtres.enregistrer()}>
+          {#each Object.entries(TRIS) as [code, lib] (code)}<option value={code}>{lib}</option>{/each}
+        </select>
+      </label>
+    </div>
+    <div class="compte">
+      {visibles.length === offres.length ? `${offres.length} offre${offres.length > 1 ? "s" : ""}` : `${visibles.length} offre${visibles.length > 1 ? "s" : ""} sur ${offres.length}`}
+      {#if filtres.actifs}<button class="lien-mini" onclick={() => filtres.reinitialiser()}>Retirer les filtres</button>{/if}
+      <div class="vues" role="radiogroup" aria-label="Affichage">
+        <button
+          class="bouton secondaire"
+          class:choisie={filtres.valeur.vue === "cartes"}
+          role="radio"
+          aria-checked={filtres.valeur.vue === "cartes"}
+          title="Afficher en cartes détaillées"
+          onclick={() => { filtres.valeur.vue = "cartes"; filtres.enregistrer(); }}>Cartes</button>
+        <button
+          class="bouton secondaire"
+          class:choisie={filtres.valeur.vue === "liste"}
+          role="radio"
+          aria-checked={filtres.valeur.vue === "liste"}
+          title="Afficher une ligne par offre"
+          onclick={() => { filtres.valeur.vue = "liste"; filtres.enregistrer(); }}>Liste</button>
+      </div>
+    </div>
+  {/if}
+
   {#if !dansTauri}
     <p class="vide">Aperçu navigateur : lancez l'appli avec <code>npm run tauri dev</code> pour accéder à la base.</p>
   {:else if erreur}
@@ -296,8 +377,28 @@
       {requete ? "Aucune offre ne correspond." : "Aucune offre pour l'instant. Recherchez sur les plateformes ci-dessus, ou utilisez « Importer une offre »."}
     </p>
   {:else}
+    {#if visibles.length === 0}
+      <p class="vide">Aucune offre ne correspond à ces filtres. <button class="lien-mini" onclick={() => filtres.reinitialiser()}>Retirer les filtres</button></p>
+    {:else if filtres.valeur.vue === "liste"}
+      <div class="tableau" role="table" aria-label="Mes offres">
+        <div class="rang entete-tableau" role="row">
+          <span role="columnheader">Offre</span><span role="columnheader">Lieu</span><span role="columnheader">Contrat</span>
+          <span role="columnheader">Salaire</span><span role="columnheader">Plateformes</span><span role="columnheader">Statut</span>
+        </div>
+        {#each visibles as o (o.id)}
+          <button class="rang" role="row" title="Voir le détail de l'offre" onclick={() => voir(o.id)}>
+            <span role="cell" class="cellule-offre"><strong>{o.intitule}</strong>{#if o.employeur}<span class="doux">{o.employeur}</span>{/if}</span>
+            <span role="cell">{o.lieu ?? "—"}</span>
+            <span role="cell">{o.contrat ? CONTRATS[o.contrat] : "—"}{#if o.teletravail && o.teletravail !== "sur_site"}<span class="doux">{" · "}{TELETRAVAIL[o.teletravail]}</span>{/if}</span>
+            <span role="cell">{salaire(o) ?? "—"}</span>
+            <span role="cell" class="logos">{#each plateformes(o.sources) as src (src.annonce_id)}<span title={SOURCES[src.source]}><LogoPlateforme source={src.source} taille={16} /></span>{/each}</span>
+            <span role="cell"><span class="pastille" style:background={STATUTS[o.statut].fond} style:color={STATUTS[o.statut].texte}>{STATUTS[o.statut].libelle}</span></span>
+          </button>
+        {/each}
+      </div>
+    {:else}
     <ul class="liste">
-      {#each offres as o (o.id)}
+      {#each visibles as o (o.id)}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <li class="carte offre" onclick={(e) => clicCarte(e, o.id)}>
           <div class="ligne">
@@ -369,6 +470,7 @@
         </li>
       {/each}
     </ul>
+    {/if}
   {/if}
 </div>
 {#if navigateur.ouvert}
@@ -427,6 +529,30 @@
   .suivie { background: var(--violet-fond); color: var(--violet-texte); }
   .icone-supprimer { padding: 0 10px; }
   .icone-supprimer:hover { color: var(--danger-texte); background: var(--danger-fond); }
+  .filtres { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+  .mini { font-size: 12px; gap: 4px; }
+  .mini select { height: 34px; font-size: 13px; padding: 0 8px; }
+  .vues { display: flex; margin-left: auto; }
+  .vues .bouton { height: 34px; padding: 0 12px; font-size: 13px; border-radius: 0; }
+  .vues .bouton:first-child { border-radius: 8px 0 0 8px; }
+  .vues .bouton:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+  .vues .choisie { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .compte { margin: -4px 0 0; font-size: 13px; color: var(--texte-doux); display: flex; gap: 12px; align-items: center; }
+  .tableau { display: flex; flex-direction: column; border: 1px solid var(--bordure); border-radius: var(--rayon); overflow: hidden; background: var(--surface); }
+  .rang {
+    display: grid; grid-template-columns: minmax(220px, 3fr) minmax(100px, 1.3fr) minmax(80px, 1fr) minmax(80px, 1fr) 90px 110px;
+    gap: 12px; align-items: center; padding: 10px 14px; border: 0; border-top: 1px solid var(--bordure);
+    background: none; color: var(--texte); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+  }
+  .rang:hover, .rang:focus-visible { background: var(--accent-tres-pale); }
+  .entete-tableau { border-top: 0; cursor: default; font-size: 12px; color: var(--texte-doux); text-transform: uppercase; letter-spacing: 0.04em; }
+  .entete-tableau:hover { background: none; }
+  .cellule-offre { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .cellule-offre strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doux { color: var(--texte-doux); font-size: 13px; }
+  .logos { display: flex; gap: 4px; }
+  .partage .rang { grid-template-columns: minmax(160px, 1fr) 110px; }
+  .partage .rang > :nth-child(2), .partage .rang > :nth-child(3), .partage .rang > :nth-child(4), .partage .rang > :nth-child(5) { display: none; }
   .confirmation { display: flex; flex-direction: column; gap: 16px; }
   .confirmation p { margin: 0; }
   .confirmation .boutons { justify-content: flex-end; }
