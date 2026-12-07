@@ -1,15 +1,39 @@
 <script lang="ts">
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { CONTRATS, ETAPES, SOURCES, STATUTS, TELETRAVAIL, type OffreVue } from "../lib/types";
+  import { CONTRATS, ETAPES, SOURCES, STATUTS, TELETRAVAIL, type OffreVue, type StatutOffre } from "../lib/types";
   import LogoPlateforme from "./LogoPlateforme.svelte";
 
   // Fiche de lecture d'une offre : tout ce qui est connu, présenté pour être lu
   // (la modification reste dans le formulaire, ouvert par « Modifier »).
   let {
     offre: o,
+    position = -1,
+    total = 0,
+    onAller,
+    onStatut,
     onModifier,
     onSuivre,
-  }: { offre: OffreVue; onModifier: () => void; onSuivre: () => void } = $props();
+  }: {
+    offre: OffreVue;
+    /** Rang de l'offre dans la liste affichée (-1 si elle n'y est pas). */
+    position?: number;
+    total?: number;
+    /** Passe à l'offre précédente (-1) ou suivante (+1) de la liste. */
+    onAller?: (pas: -1 | 1) => void;
+    onStatut?: (statut: StatutOffre) => void;
+    onModifier: () => void;
+    onSuivre: () => void;
+  } = $props();
+
+  const precedente = $derived(position > 0);
+  const suivante = $derived(position >= 0 && position < total - 1);
+
+  /** ← et → parcourent la liste, sauf pendant une saisie. */
+  function touche(e: KeyboardEvent) {
+    if ((e.target as HTMLElement).closest("input, select, textarea")) return;
+    if (e.key === "ArrowLeft" && precedente) onAller?.(-1);
+    if (e.key === "ArrowRight" && suivante) onAller?.(1);
+  }
 
   const d = $derived(o.details);
   const plateformes = $derived(o.sources.filter((s) => s.source !== "manuelle"));
@@ -72,7 +96,16 @@
   const avantages = $derived(elements(d.avantages));
 </script>
 
+<svelte:window onkeydown={touche} />
+
 <article class="fiche">
+  {#if onAller && total > 1 && position >= 0}
+    <nav class="parcours" aria-label="Parcourir les offres">
+      <button class="bouton secondaire petit" disabled={!precedente} title="Offre précédente (←)" onclick={() => onAller(-1)}>‹ Précédente</button>
+      <span>{position + 1} / {total}</span>
+      <button class="bouton secondaire petit" disabled={!suivante} title="Offre suivante (→)" onclick={() => onAller(1)}>Suivante ›</button>
+    </nav>
+  {/if}
   <header class="tete">
     <div class="employeur">
       {#if o.employeur}<strong>{o.employeur}</strong>{:else}<span class="doux">Employeur non communiqué</span>{/if}
@@ -87,7 +120,20 @@
       {#if salaire}<span class="fait"><span aria-hidden="true">💶</span>{salaire}</span>{/if}
     </div>
     <div class="etats">
-      <span class="pastille" style:background={STATUTS[o.statut].fond} style:color={STATUTS[o.statut].texte}>{STATUTS[o.statut].libelle}</span>
+      {#if onStatut}
+        <label class="statut">
+          <span class="doux">Statut</span>
+          <select
+            value={o.statut}
+            style:background={STATUTS[o.statut].fond}
+            style:color={STATUTS[o.statut].texte}
+            onchange={(e) => onStatut(e.currentTarget.value as StatutOffre)}>
+            {#each Object.entries(STATUTS) as [code, st] (code)}<option value={code}>{st.libelle}</option>{/each}
+          </select>
+        </label>
+      {:else}
+        <span class="pastille" style:background={STATUTS[o.statut].fond} style:color={STATUTS[o.statut].texte}>{STATUTS[o.statut].libelle}</span>
+      {/if}
       {#if o.suivi}<span class="pastille suivie">Suivi : {ETAPES[o.suivi]}</span>{/if}
     </div>
   </header>
@@ -208,7 +254,11 @@
     display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
     background: var(--neutre-pale); color: var(--texte); font-size: 14px;
   }
-  .etats { display: flex; gap: 8px; flex-wrap: wrap; }
+  .etats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .statut { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+  .statut select { height: 30px; border-radius: 999px; border: 0; padding: 0 10px; font: inherit; font-weight: 600; cursor: pointer; }
+  .parcours { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: -8px; font-size: 13px; color: var(--texte-doux); }
+  .petit { height: 30px; padding: 0 10px; font-size: 13px; }
   .suivie { background: var(--violet-fond); color: var(--violet-texte); }
   .actions {
     display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
