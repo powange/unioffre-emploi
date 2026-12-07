@@ -92,6 +92,7 @@ pub fn run() {
             commandes::supprimer_offre,
             commandes::fusionner_offres,
             commandes::ignorer_semblable,
+            commandes::chercher_doublons,
             commandes::separer_annonce,
             commandes::cartes_suivi,
             commandes::suivre_offre,

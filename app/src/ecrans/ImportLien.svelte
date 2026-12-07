@@ -22,9 +22,16 @@
   let texteColle = $state("");
   let cle = 0;
   // Offre du panneau illisible : on ouvre directement l'étape « coller le texte ».
+  // Annonce lue mais douteuse (intitulé présent) : formulaire prérempli à vérifier ;
+  // sinon, étape « coller le texte ».
   let etape = $state<Etape>(
-    depart ? { nom: "coller", raison: "la page affichée ne contient pas assez d'informations", annonce: depart } : { nom: "saisie" },
+    depart?.intitule.trim()
+      ? { nom: "apercu", annonce: depart, cle: 0 }
+      : depart
+        ? { nom: "coller", raison: "la page affichée ne contient pas assez d'informations", annonce: depart }
+        : { nom: "saisie" },
   );
+  const douteuse = !!depart?.intitule.trim();
   /** Importe directement le lien présent dans le presse-papier. */
   async function importerPressePapier() {
     let texte = "";
@@ -104,7 +111,14 @@
   </form>
 
   {#if etape.nom === "apercu"}
-    <p class="aide">Vérifiez et complétez si besoin, puis enregistrez.</p>
+    {#if douteuse && etape.cle === 0}
+      <p class="alerte" role="alert">
+        Cette offre semble mal lue (la page a peut-être changé) : vérifiez l'intitulé, l'employeur et la description avant
+        d'enregistrer, ou fermez cette fenêtre pour l'abandonner.
+      </p>
+    {:else}
+      <p class="aide">Vérifiez et complétez si besoin, puis enregistrez.</p>
+    {/if}
     {#key etape.cle}
       <FormulaireOffre initial={etape.annonce} titre="Offre importée" onEnregistree={enregistree} />
     {/key}
@@ -126,6 +140,7 @@
 </section>
 
 <style>
+  .alerte { margin: 0; padding: 10px 14px; border-radius: var(--rayon); background: var(--alerte-fond); color: var(--alerte-texte); }
   .import { display: flex; flex-direction: column; gap: 12px; }
   .ligne { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
   .lien { flex: 1 1 360px; }

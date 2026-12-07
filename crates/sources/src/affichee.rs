@@ -75,6 +75,8 @@ pub fn annonce(page: &PageAffichee) -> Option<AnnonceBrute> {
                 if page.carte {
                     a.publiee_le = a.publiee_le.or_else(|| publiee_il_y_a(&texte));
                     a.description = extrait_de_carte(&texte, &a.intitule);
+                } else {
+                    a.description = a.description.as_deref().and_then(|d| sans_entete(d, &a));
                 }
                 a
             }
@@ -97,6 +99,77 @@ pub fn annonce(page: &PageAffichee) -> Option<AnnonceBrute> {
         a.details.numero = a.id_source.clone();
     }
     Some(a)
+}
+
+/// Description sans l'en-tête de la page (intitulé, employeur, ligne de lieu,
+/// étiquettes courtes) : ces informations sont déjà rangées dans leurs champs.
+fn sans_entete(description: &str, a: &AnnonceBrute) -> Option<String> {
+    let egal = |l: &str, v: &Option<String>| {
+        v.as_deref()
+            .is_some_and(|v| l.eq_ignore_ascii_case(v.trim()))
+    };
+    let lignes: Vec<&str> = description
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    // L'en-tête se limite aux premières lignes ; le corps de l'offre est gardé tel quel.
+    let debut = lignes
+        .iter()
+        .take(10)
+        .position(|l| {
+            !(l.eq_ignore_ascii_case(a.intitule.trim())
+                || egal(l, &a.employeur_nom)
+                || egal(l, &a.lieu)
+                || l.contains(" · il y a ")
+                || {
+                    let b = l.to_lowercase().replace('’', "'");
+                    b == "à propos de l'offre d'emploi" || b == "about the job"
+                }
+                || a.lieu
+                    .as_deref()
+                    .is_some_and(|v| l.starts_with(v) && l.contains(" · "))
+                || (l.chars().count() <= 25 && !l.ends_with('.') && !l.ends_with(':')))
+        })
+        .unwrap_or(lignes.len().min(10));
+    let corps = lignes[debut..].join("\n");
+    (!corps.is_empty()).then_some(corps)
+}
+
+/// Raison pour laquelle une annonce importée d'un clic semble ne pas être une
+/// offre (encart de la page, titre de liste…) : elle est alors proposée à la
+/// vérification au lieu d'être enregistrée d'office.
+pub fn suspecte(a: &AnnonceBrute) -> Option<&'static str> {
+    let titre = a.intitule.trim().to_lowercase();
+    const MOTS: &[&str] = &[
+        "résultats",
+        "resultats",
+        "utiles",
+        "offres d'emploi",
+        "offres d’emploi",
+        "recherche d'emploi",
+        "recherche d’emploi",
+        "connexion",
+        "se connecter",
+        "s'identifier",
+        "inscrivez-vous",
+        "cookies",
+        "page introuvable",
+    ];
+    if titre.chars().count() < 4 {
+        return Some("intitulé trop court");
+    }
+    if titre.ends_with('?') || MOTS.iter().any(|m| titre.contains(m)) {
+        return Some("l'intitulé ressemble à un élément de la page, pas à une offre");
+    }
+    let description = a
+        .description
+        .as_deref()
+        .map_or(0, |d| d.trim().chars().count());
+    if a.employeur_nom.is_none() && description < 80 {
+        return Some("ni employeur ni description lisibles");
+    }
+    None
 }
 
 /// « Publié il y a 2 jours » / « aujourd'hui » / « hier » → date.
@@ -297,5 +370,39 @@ mod tests {
         );
         let d = publiee_il_y_a(t).unwrap();
         assert_eq!((chrono::Local::now().date_naive() - d).num_days(), 2);
+    }
+
+    #[test]
+    fn imports_suspects() {
+        let mut a = AnnonceBrute {
+            intitule: "Ces résultats sont-ils utiles ?".into(),
+            employeur_nom: Some("Marseille (40 km)".into()),
+            description: Some("19 résultats".into()),
+            ..Default::default()
+        };
+        assert!(suspecte(&a).is_some());
+        a.intitule = "Développeur PHP H/F".into();
+        assert!(suspecte(&a).is_none());
+        a.employeur_nom = None;
+        assert!(suspecte(&a).is_some());
+        a.description = Some(
+            "Une description assez longue pour être une vraie offre d'emploi, avec ses missions."
+                .into(),
+        );
+        assert!(suspecte(&a).is_none());
+    }
+
+    #[test]
+    fn description_sans_entete() {
+        let page = PageAffichee {
+            url: "https://www.linkedin.com/jobs/view/4312345678/".into(),
+            titre: "Développeur Back-End PHP H/F".into(),
+            texte: "Développeur Back-End PHP H/F\nSynanto\nMarseille, Provence-Alpes-Côte d’Azur, France · il y a 3 jours · 48 personnes\nHybride\nTemps plein\nÀ propos de l’offre d’emploi\nSynanto est une ESN à taille humaine.\nMissions : PHP.".into(),
+            ..Default::default()
+        };
+        let a = annonce(&page).unwrap();
+        assert_eq!(a.employeur_nom.as_deref(), Some("Synanto"));
+        let d = a.description.unwrap();
+        assert!(d.starts_with("Synanto est une ESN"), "{d}");
     }
 }

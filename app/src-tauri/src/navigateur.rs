@@ -379,6 +379,14 @@ async fn importer_envoi(app: AppHandle, donnees: String) {
         );
         return;
     };
+    // Encart de la page pris pour une offre (site modifié…) : rien n'est
+    // enregistré d'office, l'offre s'ouvre dans le formulaire pour vérification.
+    if let Some(raison) = affichee::suspecte(&annonce) {
+        log::warn!("import suspect ({raison}) : {}", envoi.page.url);
+        let _ = app.emit(EVT_A_VERIFIER, &annonce);
+        signaler(&app, &envoi.cle, "verifier", raison);
+        return;
+    }
     let resultat = app
         .try_state::<crate::Etat>()
         .ok_or_else(|| "appli en cours de démarrage".to_owned())

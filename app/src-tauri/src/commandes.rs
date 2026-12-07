@@ -218,6 +218,13 @@ pub async fn fusionner_offres(gardee: Id, absorbee: Id, etat: State<'_, Etat>) -
     Ok(verrou(&etat)?.fusionner_offres(gardee, absorbee)?)
 }
 
+/// Repasse les offres enregistrées au rapprochement ; renvoie le nombre de
+/// nouvelles ressemblances proposées.
+#[tauri::command]
+pub async fn chercher_doublons(etat: State<'_, Etat>) -> Resultat<usize> {
+    Ok(verrou(&etat)?.chercher_doublons()?)
+}
+
 /// « Ce sont deux offres différentes » : la ressemblance n'est plus proposée.
 #[tauri::command]
 pub async fn ignorer_semblable(

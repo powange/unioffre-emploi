@@ -32,6 +32,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_details.sql"),
     include_str!("../migrations/0003_suivi.sql"),
     include_str!("../migrations/0004_semblables.sql"),
+    include_str!("../migrations/0005_distinctes.sql"),
 ];
 
 pub struct Db {
