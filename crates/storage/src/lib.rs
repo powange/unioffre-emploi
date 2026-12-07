@@ -5,12 +5,14 @@
 
 mod a_faire;
 mod candidatures;
+mod documents;
 mod import;
 mod offres;
 mod rapprochement;
 
 pub use a_faire::{AFaire, Rappel, SAUVEGARDES_GARDEES, sauvegardes};
 pub use candidatures::CarteSuivi;
+pub use documents::{DocumentVue, PieceJointe};
 pub use import::{OffreSemblable, OffreVue, ResultatImport, SourceVue};
 
 pub use offres::NouvelleOffre;

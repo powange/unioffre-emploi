@@ -2,7 +2,9 @@
   import { onMount } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { api, dansTauri } from "../lib/api";
-  import { ETAPES, type CarteSuivi, type OffreVue, type StatutCandidature } from "../lib/types";
+  import {
+    ETAPES, NATURES, type CarteSuivi, type DocumentVue, type OffreVue, type PieceJointe, type StatutCandidature,
+  } from "../lib/types";
   import Modale from "./Modale.svelte";
 
   /** `carteId` : candidature à ouvrir à l'arrivée sur l'écran (depuis « Aujourd'hui »). */
@@ -77,8 +79,26 @@
   let entretienLe = $state("");
   let envoi = $state(false);
 
+  // Documents joints à la candidature ouverte.
+  let bibliotheque = $state<DocumentVue[]>([]);
+  let jointes = $state<PieceJointe[]>([]);
+  let choisis = $state<number[]>([]);
+  async function chargerDocuments(id: number) {
+    [bibliotheque, jointes] = await Promise.all([api.documents(), api.piecesJointes(id)]);
+    choisis = jointes.map((j) => j.document_id);
+  }
+  function versionJointe(d: DocumentVue): string {
+    const j = jointes.find((x) => x.document_id === d.id);
+    if (j && j.version !== d.version) return ` (v${j.version} envoyée, v${d.version} actuelle)`;
+    return d.nature === "cv_en_ligne" ? "" : ` (v${j?.version ?? d.version})`;
+  }
+
   function ouvrir(c: CarteSuivi) {
     ouverte = c;
+    bibliotheque = [];
+    jointes = [];
+    choisis = [];
+    void chargerDocuments(c.id).catch((e) => (erreur = String(e)));
     etape = c.statut;
     postuleeLe = c.postulee_le ?? "";
     canal = c.canal ?? "";
@@ -101,6 +121,7 @@
         note || null,
         entretienLe ? `${entretienLe.slice(0, 16)}:00` : null,
       );
+      await api.joindreDocuments(ouverte.id, choisis);
       ouverte = null;
       await charger();
       onChange?.();
@@ -110,6 +131,20 @@
       envoi = false;
     }
   }
+
+  // --- Export ---
+  let exporte = $state<string | null>(null);
+  async function exporterCsv() {
+    try {
+      exporte = await api.exporterCandidatures();
+      erreur = null;
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+  const trieesPourImpression = $derived(
+    [...cartes].sort((a, b) => (b.postulee_le ?? "").localeCompare(a.postulee_le ?? "")),
+  );
 
   async function relance() {
     if (!ouverte) return;
@@ -157,8 +192,15 @@
 <div class="ecran">
   <div class="entete">
     <h1>Suivi des candidatures</h1>
-    {#if dansTauri}<button class="bouton" onclick={ouvrirAjout}>Ajouter des offres</button>{/if}
+    {#if dansTauri}
+      <div class="boutons">
+        <button class="bouton secondaire" onclick={exporterCsv} title="Fichier pour Excel, enregistré dans Téléchargements">Exporter (Excel)</button>
+        <button class="bouton secondaire" onclick={() => window.print()} title="Choisissez « Enregistrer au format PDF » comme imprimante">Imprimer ou PDF</button>
+        <button class="bouton" onclick={ouvrirAjout}>Ajouter des offres</button>
+      </div>
+    {/if}
   </div>
+  {#if exporte}<p role="status" class="aide">Export enregistré : <code>{exporte}</code></p>{/if}
   <p class="aide">Faites glisser une carte d'une colonne à l'autre, ou cliquez dessus pour la détailler.</p>
   {#if erreur}<p role="alert">Erreur : {erreur}</p>{/if}
 
@@ -240,6 +282,19 @@
         <label class="champ">Date de candidature<input type="date" bind:value={postuleeLe} /></label>
         <label class="champ">Entretien prévu le<input type="datetime-local" bind:value={entretienLe} /></label>
         <label class="champ">Canal utilisé<input bind:value={canal} placeholder="ex. site de l'employeur, France Travail, e-mail au recruteur" /></label>
+        {#if bibliotheque.length}
+          <fieldset class="champ large documents">
+            <legend>Documents joints</legend>
+            {#each bibliotheque as d (d.id)}
+              <label class="coche">
+                <input type="checkbox" value={d.id} bind:group={choisis} />
+                {d.titre}<span class="aide">{NATURES[d.nature]}{versionJointe(d)}</span>
+              </label>
+            {/each}
+          </fieldset>
+        {:else}
+          <p class="aide large">Ajoutez vos CV et lettres dans « Documents et CV » pour noter ceux envoyés.</p>
+        {/if}
         <label class="champ large">Notes<textarea bind:value={note} placeholder="Contact, prochaine étape, impressions…"></textarea></label>
       </div>
       {#if ouverte.relance_le}<p class="aide">Relancée le {date(ouverte.relance_le)}.</p>{/if}
@@ -278,7 +333,38 @@
   </Modale>
 {/if}
 
+<div class="impression" aria-hidden="true">
+  <h1>Mes candidatures</h1>
+  <p>Au {new Date().toLocaleDateString("fr-FR")} · {cartes.length} offre{cartes.length > 1 ? "s" : ""} suivie{cartes.length > 1 ? "s" : ""}</p>
+  <table>
+    <thead><tr><th>Poste</th><th>Employeur</th><th>Lieu</th><th>Étape</th><th>Candidature</th><th>Relance</th><th>Canal</th></tr></thead>
+    <tbody>
+      {#each trieesPourImpression as c (c.id)}
+        <tr>
+          <td>{c.intitule}</td><td>{c.employeur ?? ""}</td><td>{c.lieu ?? ""}</td><td>{ETAPES[c.statut]}</td>
+          <td>{date(c.postulee_le) ?? ""}</td><td>{date(c.relance_le) ?? ""}</td><td>{c.canal ?? ""}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+</div>
+
 <style>
+  .impression { display: none; }
+  @media print {
+    :global(body *) { visibility: hidden; }
+    :global(.appli), :global(main) { display: block !important; height: auto !important; overflow: visible !important; padding: 0 !important; }
+    .impression, .impression * { visibility: visible; }
+    .impression { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; font-size: 11px; }
+    .impression h1 { font-size: 18px; margin: 0 0 4px; }
+    .impression table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    .impression th, .impression td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
+  }
+  .boutons { display: flex; gap: 8px; flex-wrap: wrap; }
+  .documents { border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 10px 12px; gap: 6px; }
+  .documents legend { padding: 0 4px; }
+  .coche { display: flex; align-items: center; gap: 8px; font-weight: 500; font-size: 14px; color: var(--texte); }
+  .coche .aide { font-size: 12px; }
   .ecran { display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0; }
   .entete { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .aide { margin: 0; color: var(--texte-doux); font-size: 13px; }

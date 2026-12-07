@@ -252,3 +252,28 @@ export interface EtatService {
   champs: { champ: string; libelle: string; apercu: string | null }[];
   complet: boolean;
 }
+
+export type NatureDocument = "cv" | "lettre" | "cv_en_ligne" | "autre";
+
+export const NATURES: Record<NatureDocument, string> = {
+  cv: "CV", lettre: "Lettre de motivation", cv_en_ligne: "CV en ligne", autre: "Autre",
+};
+
+/** Document de la bibliothèque. `emplacement` : fichier dans documents/, ou URL du CV en ligne. */
+export interface DocumentVue {
+  id: number;
+  nature: NatureDocument;
+  titre: string;
+  emplacement: string;
+  version: number;
+  mis_a_jour_le: string;
+  nb_candidatures: number;
+}
+
+/** Document joint à une candidature, dans la version envoyée. */
+export interface PieceJointe {
+  document_id: number;
+  titre: string;
+  nature: NatureDocument;
+  version: number;
+}

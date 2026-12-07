@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Cadre, EtatService, LienRecherche, ReglagesNatifs, ServiceApi, Source } from "./types";
-import type { AFaire, AnnonceBrute, Analyse, CarteSuivi, InfosApp, OffreVue, ResultatImport, StatutCandidature, StatutOffre } from "./types";
+import type { AFaire, AnnonceBrute, DocumentVue, NatureDocument, PieceJointe, Analyse, CarteSuivi, InfosApp, OffreVue, ResultatImport, StatutCandidature, StatutOffre } from "./types";
 
 /** Vrai quand l'interface tourne dans l'appli (et non dans un simple navigateur). */
 export const dansTauri = "__TAURI_INTERNALS__" in window;
@@ -31,6 +31,25 @@ export const api = {
   ) => invoke<void>("completer_candidature", { id, postuleeLe, canal, note, entretienLe }),
   noterRelance: (id: number) => invoke<void>("noter_relance", { id }),
   aFaire: () => invoke<AFaire>("a_faire"),
+  documents: () => invoke<DocumentVue[]>("documents"),
+  ajouterDocument: (
+    nature: NatureDocument,
+    titre: string,
+    fichier: { nomFichier: string; contenu: string } | null,
+    url: string | null,
+  ) =>
+    invoke<number>("ajouter_document", {
+      nature, titre, nomFichier: fichier?.nomFichier ?? null, contenu: fichier?.contenu ?? null, url,
+    }),
+  nouvelleVersionDocument: (id: number, nomFichier: string, contenu: string) =>
+    invoke<number>("nouvelle_version_document", { id, nomFichier, contenu }),
+  renommerDocument: (id: number, titre: string) => invoke<void>("renommer_document", { id, titre }),
+  supprimerDocument: (id: number) => invoke<void>("supprimer_document", { id }),
+  ouvrirDocument: (id: number) => invoke<void>("ouvrir_document", { id }),
+  joindreDocuments: (candidatureId: number, documents: number[]) =>
+    invoke<void>("joindre_documents", { candidatureId, documents }),
+  piecesJointes: (candidatureId: number) => invoke<PieceJointe[]>("pieces_jointes", { candidatureId }),
+  exporterCandidatures: () => invoke<string>("exporter_candidatures"),
   retirerDuSuivi: (id: number) => invoke<void>("retirer_du_suivi", { id }),
   lireReglages: () => invoke<ReglagesNatifs>("lire_reglages"),
   ecrireReglages: (reglages: ReglagesNatifs) => invoke<void>("ecrire_reglages", { reglages }),
@@ -50,3 +69,13 @@ export const api = {
   logoPlateforme: (source: Source) => invoke<string | null>("logo_plateforme", { source }),
   sauvegarderAvantMaj: () => invoke<string>("sauvegarder_base"),
 };
+
+/** Lit un fichier choisi par l'utilisateur et le renvoie en base64 (sans l'en-tête data:). */
+export function lireFichier(f: File): Promise<{ nomFichier: string; contenu: string }> {
+  return new Promise((ok, ko) => {
+    const r = new FileReader();
+    r.onload = () => ok({ nomFichier: f.name, contenu: String(r.result).split(",", 2)[1] ?? "" });
+    r.onerror = () => ko(r.error);
+    r.readAsDataURL(f);
+  });
+}
