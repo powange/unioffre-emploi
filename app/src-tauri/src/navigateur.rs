@@ -24,8 +24,11 @@ pub fn liens_plateformes(mots_cles: String, lieu: String) -> Vec<LienRecherche> 
 }
 
 /// Ouvre (ou réutilise) la fenêtre de recherche sur l'URL donnée.
+///
+/// La commande doit être `async` : sous Windows, créer une fenêtre depuis une
+/// commande synchrone bloque WebView2 et la fenêtre reste blanche.
 #[tauri::command]
-pub fn ouvrir_navigateur(app: AppHandle, url: String) -> Result<(), String> {
+pub async fn ouvrir_navigateur(app: AppHandle, url: String) -> Result<(), String> {
     let cible: tauri::Url = url.parse().map_err(|e| format!("lien invalide : {e}"))?;
     if !matches!(cible.scheme(), "https" | "http") {
         return Err("seuls les liens web sont acceptés".into());
