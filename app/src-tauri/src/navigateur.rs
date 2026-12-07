@@ -121,7 +121,7 @@ fn lien_wttj(mots_cles: &str, commune: Option<&serde_json::Value>) -> String {
 
 /// Commune saisie (nom ou code postal) trouvée sur geo.api.gouv.fr : code
 /// INSEE, nom, centre, département et région. `None` pour un département.
-async fn commune(lieu: &str) -> Option<serde_json::Value> {
+pub(crate) async fn commune(lieu: &str) -> Option<serde_json::Value> {
     let lieu = lieu.trim();
     if lieu.is_empty() || unioffre_sources::plateformes::code_lieu_france_travail(lieu).is_some() {
         return None;

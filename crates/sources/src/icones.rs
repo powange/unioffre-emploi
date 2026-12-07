@@ -16,6 +16,8 @@ pub fn accueil(source: Source) -> Option<&'static str> {
         Source::LinkedIn => "https://www.linkedin.com/",
         Source::Indeed => "https://fr.indeed.com/",
         Source::Apec => "https://www.apec.fr/",
+        Source::Adzuna => "https://www.adzuna.fr/",
+        Source::Jooble => "https://fr.jooble.org/",
         _ => return None,
     })
 }

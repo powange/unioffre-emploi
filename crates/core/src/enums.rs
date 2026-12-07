@@ -105,6 +105,8 @@ enum_texte!(
         Wttj => "wttj", "Welcome to the Jungle";
         HelloWork => "hellowork", "HelloWork";
         LaBonneAlternance => "la_bonne_alternance", "La bonne alternance";
+        Adzuna => "adzuna", "Adzuna";
+        Jooble => "jooble", "Jooble";
         SiteEmployeur => "site_employeur", "Site de l'employeur";
         Manuelle => "manuelle", "Saisie manuelle";
     }

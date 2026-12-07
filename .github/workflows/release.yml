@@ -24,6 +24,7 @@ jobs:
     outputs:
       tag: ${{ steps.v.outputs.tag }}
       publier: ${{ steps.v.outputs.publier }}
+      notes: ${{ steps.v.outputs.notes }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,6 +41,13 @@ jobs:
             echo "Nouvelle version : $tag"
             echo "publier=true" >> "$GITHUB_OUTPUT"
           fi
+          # Section « ## X.Y.Z » de NOUVEAUTES.md, reprise dans la note de version.
+          notes=$(awk -v v="## $version" '$0 == v {dans=1; next} /^## / {dans=0} dans' NOUVEAUTES.md 2>/dev/null | sed '/./,$!d')
+          {
+            echo "notes<<FIN_DES_NOTES"
+            echo "$notes"
+            echo "FIN_DES_NOTES"
+          } >> "$GITHUB_OUTPUT"
 
   publier:
     name: Publier ${{ needs.version.outputs.tag }}
@@ -84,7 +92,10 @@ jobs:
           tagName: ${{ needs.version.outputs.tag }}
           releaseCommitish: ${{ github.sha }}
           releaseName: Unioffre Emploi ${{ needs.version.outputs.tag }}
-          releaseBody: L'appli installée se met à jour toute seule. Pour une première installation, téléchargez le fichier -setup.exe ci-dessous.
+          releaseBody: |
+            ${{ needs.version.outputs.notes }}
+
+            L'appli installée se met à jour toute seule. Pour une première installation, téléchargez le fichier -setup.exe ci-dessous.
           releaseDraft: false
           prerelease: ${{ contains(needs.version.outputs.tag, '-') }}
           generateReleaseNotes: true

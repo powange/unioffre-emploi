@@ -18,7 +18,11 @@
   import { PERIODES, TRIS, appliquer, filtres } from "../lib/filtres.svelte";
 
   /** `ficheId` : offre à ouvrir à l'arrivée sur l'écran (depuis « Aujourd'hui »). */
-  let { onChange, ficheId = null }: { onChange: () => void; ficheId?: number | null } = $props();
+  let {
+    onChange,
+    ficheId = null,
+    onOuvrirReglages,
+  }: { onChange: () => void; ficheId?: number | null; onOuvrirReglages?: () => void } = $props();
 
   let requete = $state("");
   let offres = $state<OffreVue[]>([]);
@@ -221,7 +225,7 @@
   </div>
 
   {#if dansTauri}
-    <RechercheFederee />
+    <RechercheFederee {onOuvrirReglages} />
   {/if}
 
   {#if modale?.type === "import"}

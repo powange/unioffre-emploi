@@ -67,12 +67,12 @@ export interface NouvelleOffre {
 
 export type Source =
   | "france_travail" | "indeed" | "linkedin" | "apec" | "wttj" | "hellowork"
-  | "la_bonne_alternance" | "site_employeur" | "manuelle";
+  | "la_bonne_alternance" | "site_employeur" | "manuelle" | "adzuna" | "jooble";
 
 export const SOURCES: Record<Source, string> = {
   france_travail: "France Travail", indeed: "Indeed", linkedin: "LinkedIn", apec: "APEC",
   wttj: "Welcome to the Jungle", hellowork: "HelloWork", la_bonne_alternance: "La bonne alternance",
-  site_employeur: "Site de l'employeur", manuelle: "Saisie manuelle",
+  site_employeur: "Site de l'employeur", manuelle: "Saisie manuelle", adzuna: "Adzuna", jooble: "Jooble",
 };
 
 /** Annonce lue sur une page ou dans un texte collé, modifiable avant enregistrement. */
@@ -276,4 +276,15 @@ export interface PieceJointe {
   titre: string;
   nature: NatureDocument;
   version: number;
+}
+
+/** Annonce trouvée par une API d'offres ; `offre_id` si elle est déjà dans « Mes offres ». */
+export interface Trouvee { annonce: AnnonceBrute; offre_id: number | null }
+
+export interface ResultatService {
+  service: ServiceApi;
+  configure: boolean;
+  erreur: string | null;
+  total: number | null;
+  annonces: Trouvee[];
 }
