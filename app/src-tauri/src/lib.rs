@@ -3,6 +3,7 @@
 
 mod cles;
 mod commandes;
+mod documents;
 mod logos;
 mod navigateur;
 mod reglages;
@@ -112,6 +113,15 @@ pub fn run() {
             commandes::retirer_du_suivi,
             commandes::noter_relance,
             commandes::a_faire,
+            documents::documents,
+            documents::ajouter_document,
+            documents::nouvelle_version_document,
+            documents::renommer_document,
+            documents::supprimer_document,
+            documents::ouvrir_document,
+            documents::joindre_documents,
+            documents::pieces_jointes,
+            documents::exporter_candidatures,
             commandes::sauvegarder_base,
             commandes::lire_reglages,
             commandes::ecrire_reglages,

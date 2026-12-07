@@ -23,9 +23,9 @@ impl Serialize for Erreur {
     }
 }
 
-type Resultat<T> = Result<T, Erreur>;
+pub(crate) type Resultat<T> = Result<T, Erreur>;
 
-fn verrou(etat: &Etat) -> Resultat<std::sync::MutexGuard<'_, unioffre_storage::Db>> {
+pub(crate) fn verrou(etat: &Etat) -> Resultat<std::sync::MutexGuard<'_, unioffre_storage::Db>> {
     etat.db
         .lock()
         .map_err(|_| Erreur::Autre("base verrouillée".into()))
