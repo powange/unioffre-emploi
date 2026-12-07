@@ -107,6 +107,33 @@ export interface ResultatImport { offre_id: number; deja_importee: boolean }
 export interface OffreVue extends Offre {
   employeur: string | null;
   sources: { source: Source; url: string | null }[];
+  /** Étape dans le suivi des candidatures, si l'offre y est. */
+  suivi: StatutCandidature | null;
+}
+
+export type StatutCandidature =
+  | "a_postuler" | "postulee" | "relancee" | "entretien" | "offre_recue" | "refusee" | "abandonnee";
+
+/** Colonnes du tableau de suivi, dans l'ordre. */
+export const ETAPES: Record<StatutCandidature, string> = {
+  a_postuler: "À postuler", postulee: "Postulée", relancee: "Relancée", entretien: "Entretien",
+  offre_recue: "Offre reçue", refusee: "Refusée", abandonnee: "Abandonnée",
+};
+
+/** Carte du tableau de suivi. */
+export interface CarteSuivi {
+  id: number;
+  offre_id: number;
+  statut: StatutCandidature;
+  postulee_le: string | null;
+  canal: string | null;
+  relance_le: string | null;
+  note: string | null;
+  intitule: string;
+  employeur: string | null;
+  lieu: string | null;
+  url: string | null;
+  url_candidature: string | null;
 }
 
 /** Annonce modifiable reprenant une offre enregistrée. */

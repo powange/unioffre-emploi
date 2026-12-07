@@ -55,7 +55,7 @@
     {#if ecran === "recherche"}
       <Recherche onChange={rafraichirInfos} />
     {:else if ecran === "suivi"}
-      <Suivi />
+      <Suivi onChange={rafraichirInfos} />
     {:else if ecran === "documents"}
       <Documents />
     {:else}
