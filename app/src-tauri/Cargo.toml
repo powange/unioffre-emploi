@@ -33,7 +33,15 @@ base64 = "0.22"
 time = "0.3"
 log = "0.4"
 url.workspace = true
-reqwest = { version = "0.13", default-features = false, features = ["native-tls", "charset", "http2", "system-proxy", "gzip", "brotli"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "charset", "http2", "system-proxy", "gzip", "brotli", "json", "form", "query"] }
+
+[target.'cfg(windows)'.dependencies]
+# Clés d'API dans le Gestionnaire d'identifiants Windows.
+keyring = { version = "3.6", features = ["windows-native"] }
+
+[target.'cfg(not(windows))'.dependencies]
+# Hors Windows (CI, développement) : magasin de test en mémoire.
+keyring = "3.6"
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
 tauri-plugin-updater = "2.14"

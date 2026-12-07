@@ -1,6 +1,7 @@
 //! Coquille Tauri d'Unioffre Emploi : assemble les crates métier et expose
 //! des commandes à l'interface.
 
+mod cles;
 mod commandes;
 mod logos;
 mod navigateur;
@@ -99,6 +100,9 @@ pub fn run() {
             navigateur::effacer_donnees_navigation,
             navigateur::importer_page_affichee,
             logos::logo_plateforme,
+            cles::etat_cles,
+            cles::enregistrer_cle,
+            cles::tester_cle,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement d'Unioffre Emploi");
