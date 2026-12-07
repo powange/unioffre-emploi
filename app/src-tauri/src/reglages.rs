@@ -4,11 +4,23 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Reglages {
     /// Au lancement automatique avec Windows, rester dans la zone de notification.
     pub demarrer_reduit: bool,
+    /// Garder les connexions aux plateformes d'un lancement à l'autre : les
+    /// cookies « de session » du panneau de recherche sont rendus durables.
+    pub rester_connecte: bool,
+}
+
+impl Default for Reglages {
+    fn default() -> Self {
+        Self {
+            demarrer_reduit: false,
+            rester_connecte: true,
+        }
+    }
 }
 
 pub fn chemin(dossier: &Path) -> PathBuf {
@@ -41,9 +53,13 @@ mod tests {
         assert_eq!(Reglages::lire(&dir), Reglages::default());
         let r = Reglages {
             demarrer_reduit: true,
+            rester_connecte: false,
         };
         r.ecrire(&dir).unwrap();
         assert_eq!(Reglages::lire(&dir), r);
+        // Ancien fichier sans le réglage : valeur par défaut (rester connecté).
+        std::fs::write(chemin(&dir), r#"{"demarrer_reduit":true}"#).unwrap();
+        assert!(Reglages::lire(&dir).rester_connecte);
         std::fs::write(chemin(&dir), "pas du json").unwrap();
         assert_eq!(Reglages::lire(&dir), Reglages::default());
         std::fs::remove_dir_all(&dir).ok();

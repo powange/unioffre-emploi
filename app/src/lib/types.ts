@@ -103,7 +103,7 @@ export const TELETRAVAIL: Record<Teletravail, string> = {
 };
 
 /** Réglages lus par la partie Rust au lancement. */
-export interface ReglagesNatifs { demarrer_reduit: boolean }
+export interface ReglagesNatifs { demarrer_reduit: boolean; rester_connecte: boolean }
 
 export interface LienRecherche { source: Source; libelle: string; url: string }
 
