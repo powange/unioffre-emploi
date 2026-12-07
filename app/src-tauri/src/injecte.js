@@ -263,6 +263,26 @@
 
   window.__unioffre = { etat, importerPage: () => importerPage(null) };
 
+  /** Résultats WTTJ : les préférences de recherche calculées par l'appli
+   *  arrivent dans le fragment du lien (jamais envoyé au site). On les pose
+   *  dans le cookie que remplit le formulaire « Trouver un job » de WTTJ,
+   *  puis on recharge la page pour qu'elle les applique. */
+  function preferencesWttj() {
+    if (!location.hostname.endsWith("welcometothejungle.com") || !location.hash.startsWith("#unioffre-prefs=")) return false;
+    try {
+      const b64 = location.hash.slice("#unioffre-prefs=".length).replace(/-/g, "+").replace(/_/g, "/");
+      const json = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+      JSON.parse(json);
+      document.cookie = `wttj_signup_preferences=${encodeURIComponent(json)}; domain=.welcometothejungle.com; path=/; max-age=2592000; samesite=lax`;
+    } catch {
+      return false;
+    }
+    history.replaceState(null, "", location.pathname);
+    location.reload();
+    return true;
+  }
+  if (preferencesWttj()) return;
+
   /** Parcours « Trouver un job » de WTTJ, qui n'accepte plus la recherche par
    *  lien : préremplit le champ de l'étape (intitulé, puis lieu) avec ce que
    *  l'utilisateur a saisi dans l'appli. Il choisit lui-même la suggestion. */

@@ -66,8 +66,8 @@
   </p>
   {#if navigateur.ouvert && navigateur.source === "wttj"}
     <p class="note">
-      Welcome to the Jungle n'accepte plus la recherche par lien : son parcours « Trouver un job » s'ouvre avec vos
-      mots-clés déjà saisis. Choisissez la suggestion, puis le niveau d'expérience et le lieu.
+      Welcome to the Jungle n'accepte plus la recherche par lien : l'appli enregistre vos mots-clés et votre lieu dans
+      ses préférences (expérience de 1 à 10 ans, sans rayon). Ajustez-les au besoin dans « Modifier les préférences ».
     </p>
   {/if}
   {#if erreur}<p role="alert">Erreur : {erreur}</p>{/if}
