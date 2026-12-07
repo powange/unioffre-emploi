@@ -5063,7 +5063,7 @@ checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "unioffre-core"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "chrono",
  "serde",
@@ -5073,14 +5073,14 @@ dependencies = [
 
 [[package]]
 name = "unioffre-dedup"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "unicode-normalization",
 ]
 
 [[package]]
 name = "unioffre-emploi"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -5108,7 +5108,7 @@ dependencies = [
 
 [[package]]
 name = "unioffre-enrich"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5118,7 +5118,7 @@ dependencies = [
 
 [[package]]
 name = "unioffre-sources"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "chrono",
  "scraper",
@@ -5130,7 +5130,7 @@ dependencies = [
 
 [[package]]
 name = "unioffre-storage"
-version = "0.10.1"
+version = "0.11.0"
 dependencies = [
  "chrono",
  "rusqlite",

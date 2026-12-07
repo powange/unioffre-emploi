@@ -12,6 +12,12 @@ export interface Importee {
   deja_importee: boolean;
   /** Offre déjà présente, complétée avec les informations de sa fiche. */
   completee: boolean;
+  /** Ajoutée à une offre déjà importée depuis une autre plateforme. */
+  rattachee: boolean;
+  /** Plateformes d'où l'offre avait déjà été importée. */
+  autres_sources: Source[];
+  /** Offre enregistrée qui semble identique (à confirmer dans « Mes offres »). */
+  semblable: number | null;
 }
 
 let compteur = 0;

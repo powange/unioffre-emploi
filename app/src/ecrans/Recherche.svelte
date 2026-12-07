@@ -2,7 +2,10 @@
   import { onMount } from "svelte";
   import { api, dansTauri } from "../lib/api";
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { CONTRATS, ETAPES, SOURCES, STATUTS, TELETRAVAIL, annonceDeVue, type OffreVue, type StatutOffre } from "../lib/types";
+  import {
+    CONTRATS, ETAPES, SOURCES, STATUTS, TELETRAVAIL, annonceDeVue, nomsPlateformes,
+    type OffreVue, type SourceVue, type StatutOffre,
+  } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
   import ImportLien from "./ImportLien.svelte";
   import Modale from "./Modale.svelte";
@@ -22,7 +25,7 @@
     | null
     | { type: "import"; aCompleter: AnnonceBrute | null; n: number }
     | { type: "saisie" }
-    | { type: "edition"; id: number; annonce: AnnonceBrute; n: number }
+    | { type: "edition"; id: number; annonce: AnnonceBrute; sources: SourceVue[]; n: number }
     | { type: "suppression"; id: number; intitule: string; employeur: string | null }
   >(null);
   let suppressionEnCours = $state(false);
@@ -53,7 +56,7 @@
   async function modifier(id: number) {
     try {
       const o = await api.lireOffre(id);
-      modale = { type: "edition", id, annonce: annonceDeVue(o), n: ++n };
+      modale = { type: "edition", id, annonce: annonceDeVue(o), sources: o.sources, n: ++n };
     } catch (e) {
       erreur = String(e);
     }
@@ -79,6 +82,39 @@
       erreur = String(e);
     }
   }
+
+  /** Même offre sur deux plateformes : `absorbee` rejoint `gardee` (ses annonces, ses liens). */
+  async function fusionner(gardee: number, absorbee: number) {
+    try {
+      await api.fusionnerOffres(gardee, absorbee);
+      await apresAjout();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  async function ignorerSemblable(offreId: number, semblableId: number) {
+    try {
+      await api.ignorerSemblable(offreId, semblableId);
+      await charger();
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  /** Annonce rattachée à tort : elle devient une offre à part. */
+  async function separer(offreId: number, annonceId: number) {
+    try {
+      await api.separerAnnonce(annonceId);
+      await apresAjout();
+      await modifier(offreId);
+    } catch (e) {
+      erreur = String(e);
+    }
+  }
+
+  /** Plateformes réelles (la saisie manuelle n'est pas une provenance). */
+  const plateformes = (sources: SourceVue[]) => sources.filter((s) => s.source !== "manuelle");
 
   async function suivre(o: OffreVue) {
     try {
@@ -159,6 +195,25 @@
   {:else if modale?.type === "edition"}
     {#key modale.n}
       <Modale titre="Modifier l'offre" onFermer={() => (modale = null)}>
+        {#if plateformes(modale.sources).length}
+          <div class="provenance-edition">
+            <span class="provenance">Importée depuis</span>
+            {#each plateformes(modale.sources) as s (s.annonce_id)}
+              <span class="pastille source">
+                <LogoPlateforme source={s.source} taille={14} />{SOURCES[s.source]}
+                {#if s.url}
+                  <button class="lien-mini" title="Ouvrir l'annonce d'origine" onclick={() => openUrl(s.url!)}>Voir l'annonce ↗</button>
+                {/if}
+                {#if modale.sources.length > 1}
+                  <button
+                    class="lien-mini"
+                    title="Ce n'est pas la même offre : en faire une offre à part"
+                    onclick={() => modale?.type === "edition" && separer(modale.id, s.annonce_id)}>Séparer</button>
+                {/if}
+              </span>
+            {/each}
+          </div>
+        {/if}
         <FormulaireOffre
           titre={modale.annonce.intitule}
           initial={modale.annonce}
@@ -227,14 +282,28 @@
             <div class="complements">{#each complements(o) as c (c)}<span>{c}</span>{/each}</div>
           {/if}
           {#if o.description}<p class="description">{o.description}</p>{/if}
+          {#each o.semblables as sem (sem.id)}
+            <div class="semblable" role="note">
+              <span>
+                Semble être la même offre que <strong>{sem.intitule}</strong>{#if sem.employeur}{" "}chez {sem.employeur}{/if}{#if plateformes(sem.sources).length}, déjà importée depuis {nomsPlateformes(plateformes(sem.sources).map((x) => x.source))}{/if}.
+              </span>
+              <span class="boutons">
+                <button class="bouton petit" title="Réunir les deux : une seule offre, avec le lien de chaque plateforme" onclick={() => fusionner(sem.id, o.id)}>Fusionner</button>
+                <button class="bouton secondaire petit" onclick={() => ignorerSemblable(o.id, sem.id)}>Ce sont deux offres</button>
+              </span>
+            </div>
+          {/each}
           <div class="actions">
             <div class="sources">
               {#if o.details.url_candidature}
                 <button class="pastille postuler" title="Ouvrir le lien de candidature" onclick={() => openUrl(o.details.url_candidature!)}>Postuler ↗</button>
               {/if}
-              {#each o.sources as s, i (i)}
+              {#if plateformes(o.sources).length}
+                <span class="provenance">{plateformes(o.sources).length > 1 ? `Sur ${plateformes(o.sources).length} plateformes :` : "Importée depuis"}</span>
+              {/if}
+              {#each plateformes(o.sources) as s (s.annonce_id)}
                 {#if s.url}
-                  <button class="pastille source lien-source" title="Ouvrir l'annonce" onclick={() => openUrl(s.url!)}><LogoPlateforme source={s.source} taille={14} />{SOURCES[s.source]} ↗</button>
+                  <button class="pastille source lien-source" title="Ouvrir l'annonce d'origine sur {SOURCES[s.source]}" onclick={() => openUrl(s.url!)}><LogoPlateforme source={s.source} taille={14} />{SOURCES[s.source]} ↗</button>
                 {:else}
                   <span class="pastille source"><LogoPlateforme source={s.source} taille={14} />{SOURCES[s.source]}</span>
                 {/if}
@@ -299,6 +368,19 @@
   .actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .sources { display: flex; gap: 6px; flex-wrap: wrap; }
   .lien-source { border: 0; cursor: pointer; }
+  .sources { align-items: center; }
+  .provenance { font-size: 13px; color: var(--texte-doux); }
+  .provenance-edition { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .lien-mini {
+    border: 0; background: none; padding: 0 0 0 6px; cursor: pointer; font: inherit; font-size: 12px;
+    color: var(--accent-fonce); text-decoration: underline;
+  }
+  .semblable {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 8px 12px; border-radius: var(--rayon); background: var(--alerte-fond);
+    color: var(--alerte-texte); font-size: 14px;
+  }
+  .petit { height: 32px; padding: 0 12px; font-size: 13px; }
   .lien-source:hover { background: var(--accent-pale); color: var(--accent-fonce); }
   .droite { display: flex; align-items: center; gap: 12px; }
   .droite .bouton { height: 36px; }

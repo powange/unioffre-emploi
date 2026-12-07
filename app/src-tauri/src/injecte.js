@@ -37,7 +37,7 @@
   const propre = (t) => (t || "").replace(/[ \t ]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
   /** Texte visible sans les libellés de nos propres boutons. */
   const sansBoutons = (t) => propre(t).split("\n")
-    .filter((l) => !/^(＋ Importer|Import…|✓ Importée|✓ Déjà importée|✓ Offre complétée|À vérifier dans l'appli|Échec – réessayer)/.test(l.trim()))
+    .filter((l) => !/^(＋ Importer|Import…|✓ Importée|✓ Déjà importée|✓ Offre complétée|✓ Ajoutée à l'offre|À vérifier dans l'appli|Échec – réessayer)/.test(l.trim()))
     .join("\n");
   const boutons = new Map();
   let compteur = 0;
@@ -67,9 +67,9 @@
   function etat(cle, resultat, message) {
     const b = boutons.get(cle);
     if (!b) return;
-    const libelle = { ok: "✓ Importée", doublon: "✓ Déjà importée", completee: "✓ Offre complétée", verifier: "À vérifier dans l'appli", erreur: "Échec – réessayer" }[resultat] || resultat;
+    const libelle = { ok: "✓ Importée", doublon: "✓ Déjà importée", completee: "✓ Offre complétée", ajoutee: "✓ Ajoutée à l'offre", verifier: "À vérifier dans l'appli", erreur: "Échec – réessayer" }[resultat] || resultat;
     // Les autres boutons de la même offre (carte de la liste, bouton flottant) suivent.
-    const memes = ["ok", "doublon", "completee"].includes(resultat) && b.dataset.url
+    const memes = ["ok", "doublon", "completee", "ajoutee"].includes(resultat) && b.dataset.url
       ? [...document.querySelectorAll(".unioffre-bouton")].filter((x) => x.dataset.url && sansBarre(x.dataset.url) === sansBarre(b.dataset.url))
       : [];
     for (const x of new Set([b, ...memes])) {
@@ -85,7 +85,7 @@
       padding: 6px 10px; margin: 6px 0; cursor: pointer; white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.25);
       position: relative; z-index: 2147483000; }
     .unioffre-bouton:hover { background: #1747a8; }
-    .unioffre-bouton[data-etat="ok"], .unioffre-bouton[data-etat="doublon"], .unioffre-bouton[data-etat="completee"] { background: #1c7c4a; }
+    .unioffre-bouton[data-etat="ok"], .unioffre-bouton[data-etat="doublon"], .unioffre-bouton[data-etat="completee"], .unioffre-bouton[data-etat="ajoutee"] { background: #1c7c4a; }
     .unioffre-bouton[data-etat="verifier"] { background: #9a6700; }
     .unioffre-bouton[data-etat="erreur"] { background: #b42318; }
     .unioffre-flottant { position: fixed; right: 20px; bottom: 20px; padding: 12px 18px; font-size: 14px; margin: 0; }
@@ -139,6 +139,22 @@
         envoyer({ url: lien, titre, texte: sansBoutons(carte.innerText).slice(0, 4000), jsonld: [], carte: true }, b));
       b.dataset.url = lien;
       a.insertAdjacentElement("afterend", b);
+    }
+    // LinkedIn connecté : cartes sans lien d'offre, mais avec leur numéro.
+    if (location.hostname.endsWith("linkedin.com")) {
+      for (const carte of document.querySelectorAll("[data-occludable-job-id], [data-job-id]")) {
+        const id = carte.getAttribute("data-occludable-job-id") || carte.getAttribute("data-job-id");
+        if (!/^\d+$/.test(id || "") || carte.querySelector(".unioffre-bouton") || carte.parentElement.closest("[data-occludable-job-id], [data-job-id]")) continue;
+        const lien = `https://www.linkedin.com/jobs/view/${id}/`;
+        if (courante && sansBarre(lien) === sansBarre(courante)) continue;
+        const texte = sansBoutons(carte.innerText);
+        if (!texte) continue; // carte pas encore affichée (chargement différé)
+        const titre = texte.split("\n")[0];
+        const b = bouton("＋ Importer", (b) =>
+          envoyer({ url: lien, titre, texte: sansBoutons(carte.innerText).slice(0, 4000), jsonld: [], carte: true }, b));
+        b.dataset.url = lien;
+        carte.appendChild(b);
+      }
     }
   }
 
@@ -197,6 +213,72 @@
     return null;
   }
 
+  const RE_APROPOS = /^(À propos de l[’']offre d[’']emploi|About the job)$/i;
+  const RE_POSTULER = /^(Postuler|Candidature simplifiée|Apply|Easy Apply)\b/i;
+  const RE_FIN_LINKEDIN = /^(Accéder aux données|À propos de l[’']entreprise|About the company|Plus d[’']offres|More jobs|Offres d[’']emploi similaires|Similar jobs|Les recherches d[’']emploi|Rechercher plus rapidement)/i;
+
+  /** Plus petit bloc qui contient a et b. */
+  function ancetreCommun(a, b) {
+    const chaine = new Set();
+    for (let x = a; x; x = x.parentElement) chaine.add(x);
+    for (let y = b; y; y = y.parentElement) if (chaine.has(y)) return y;
+    return null;
+  }
+
+  /** Volet de détail LinkedIn, repéré par son contenu (les classes changent
+   *  sans prévenir) : le bloc qui contient à la fois le bouton « Postuler » et
+   *  la rubrique « À propos de l'offre d'emploi ». */
+  function voletLinkedIn() {
+    if (!location.hostname.endsWith("linkedin.com")) return null;
+    let apropos = null;
+    const marcheur = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = marcheur.nextNode(); n; n = marcheur.nextNode()) {
+      if (RE_APROPOS.test(n.nodeValue.trim())) {
+        apropos = n.parentElement;
+        break;
+      }
+    }
+    const postuler = [...document.querySelectorAll("button, a[href]")]
+      .filter((b) => !b.classList.contains("unioffre-bouton") && RE_POSTULER.test(propre(b.innerText)) && b.getClientRects().length)
+      .find((b) => !b.closest("li"));
+    const volet = apropos && postuler ? ancetreCommun(apropos, postuler) : null;
+    if (volet && volet !== document.body && volet !== document.documentElement) return { volet, postuler };
+    const ancien = document.querySelector(LINKEDIN);
+    return ancien ? { volet: ancien, postuler } : null;
+  }
+
+  /** Titre du volet : le plus grand texte situé avant le bouton « Postuler ». */
+  function titreVolet(volet, postuler) {
+    let meilleur = null;
+    let taille = 0;
+    for (const el of volet.querySelectorAll("h1, h2, h3, a, span, div, p, strong")) {
+      if (postuler && el.compareDocumentPosition(postuler) & Node.DOCUMENT_POSITION_PRECEDING) break;
+      const direct = [...el.childNodes].filter((c) => c.nodeType === Node.TEXT_NODE).map((c) => c.nodeValue).join(" ").trim();
+      if (direct.length < 4 || direct.length > 200) continue;
+      const t = parseFloat(getComputedStyle(el).fontSize) || 0;
+      if (t > taille) {
+        taille = t;
+        meilleur = propre(el.innerText);
+      }
+    }
+    return meilleur;
+  }
+
+  /** Texte utile du volet LinkedIn : l'en-tête de l'offre (avant « Postuler »)
+   *  et la rubrique « À propos de l'offre d'emploi », sans les encarts
+   *  (profil, Premium, personnes à contacter, offres similaires). */
+  function texteLinkedIn(volet, titre) {
+    const lignes = sansBoutons(volet.innerText).split("\n").map((l) => l.trim()).filter(Boolean);
+    const iPostuler = lignes.findIndex((l) => /^(Postuler|Candidature simplifiée|Apply|Easy Apply)/i.test(l));
+    const iApropos = lignes.findIndex((l) => RE_APROPOS.test(l));
+    const entete = lignes.slice(0, iPostuler > 0 ? iPostuler : Math.min(8, lignes.length)).filter((l) => l !== titre);
+    let corps = iApropos >= 0 ? lignes.slice(iApropos) : lignes.slice(Math.max(iPostuler, 0));
+    const iFin = corps.findIndex((l, i) => i > 0 && RE_FIN_LINKEDIN.test(l));
+    if (iFin > 0) corps = corps.slice(0, iFin);
+    corps = corps.filter((l) => !/^(…\s*)?(plus|voir plus|afficher plus|see more|…)$/i.test(l));
+    return [titre, ...entete, ...corps].filter(Boolean).join("\n");
+  }
+
   function zoneOffre() {
     const li = document.querySelector(LINKEDIN);
     if (li) return li;
@@ -217,6 +299,12 @@
     const ombre = zoneOmbre();
     if (ombre) {
       envoyer({ url, titre: ombre.titre, texte: sansBoutons(ombre.texte).slice(0, TEXTE_MAX), jsonld: [], carte: false }, b || flottant);
+      return true;
+    }
+    const linkedin = voletLinkedIn();
+    if (linkedin) {
+      const titre = titreVolet(linkedin.volet, linkedin.postuler) || propre(document.title).split("|")[0].trim();
+      envoyer({ url, titre, texte: texteLinkedIn(linkedin.volet, titre).slice(0, TEXTE_MAX), jsonld: [], carte: false }, b || flottant);
       return true;
     }
     const zone = zoneOffre();

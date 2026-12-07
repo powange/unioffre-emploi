@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import { readText } from "@tauri-apps/plugin-clipboard-manager";
   import { api } from "../lib/api";
-  import { SOURCES, type AnnonceBrute } from "../lib/types";
+  import { SOURCES, nomsPlateformes, type AnnonceBrute, type ResultatImport } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
 
   let { onImportee, aCompleter = null }: { onImportee: () => void; aCompleter?: AnnonceBrute | null } = $props();
@@ -71,8 +71,15 @@
     etape = { nom: "apercu", annonce, cle: ++cle };
   }
 
-  function enregistree(_id: number, deja: boolean) {
-    etape = { nom: deja ? "deja" : "fait", message: deja ? "Cette offre est déjà dans vos offres." : "Offre ajoutée." };
+  function enregistree(_id: number, deja: boolean, r?: ResultatImport) {
+    const ailleurs = r?.autres_sources.length ? nomsPlateformes(r.autres_sources) : null;
+    let message = deja ? "Cette offre est déjà dans vos offres." : "Offre ajoutée.";
+    if (r?.rattachee && ailleurs)
+      message = `Cette offre avait déjà été importée depuis ${ailleurs} : l'annonce lui a été ajoutée, avec son lien.`;
+    else if (deja && ailleurs) message = `Cette offre est déjà dans vos offres (aussi importée depuis ${ailleurs}).`;
+    else if (r?.semblable != null)
+      message = "Offre ajoutée. Elle ressemble à une offre déjà enregistrée : vous pourrez les fusionner dans « Mes offres ».";
+    etape = { nom: deja ? "deja" : "fait", message };
     lien = "";
     onImportee();
   }

@@ -314,6 +314,12 @@ struct Importee {
     deja_importee: bool,
     /// Offre déjà importée, complétée avec la fiche détaillée.
     completee: bool,
+    /// Ajoutée à une offre déjà importée depuis une autre plateforme.
+    rattachee: bool,
+    /// Plateformes d'où l'offre avait déjà été importée.
+    autres_sources: Vec<Source>,
+    /// Offre enregistrée qui semble identique (à confirmer dans l'appli).
+    semblable: Option<unioffre_core::Id>,
 }
 
 /// Navigation demandée par le panneau : les envois du bouton « Importer »
@@ -400,16 +406,27 @@ async fn importer_envoi(app: AppHandle, donnees: String) {
                     employeur: annonce.employeur_nom.clone(),
                     deja_importee: r.deja_importee,
                     completee,
+                    rattachee: r.rattachee,
+                    autres_sources: r.autres_sources.clone(),
+                    semblable: r.semblable,
                 },
             );
-            let etat = if r.deja_importee {
-                "doublon"
+            let plateformes = r
+                .autres_sources
+                .iter()
+                .map(|s| s.libelle())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let (etat, message) = if r.rattachee {
+                ("ajoutee", format!("déjà importée depuis {plateformes}"))
+            } else if r.deja_importee {
+                ("doublon", annonce.intitule.clone())
             } else if completee {
-                "completee"
+                ("completee", annonce.intitule.clone())
             } else {
-                "ok"
+                ("ok", annonce.intitule.clone())
             };
-            signaler(&app, &envoi.cle, etat, &annonce.intitule);
+            signaler(&app, &envoi.cle, etat, &message);
         }
         Err(e) => {
             log::warn!("import depuis le panneau : {e}");

@@ -6,9 +6,10 @@
 mod candidatures;
 mod import;
 mod offres;
+mod rapprochement;
 
 pub use candidatures::CarteSuivi;
-pub use import::{OffreVue, ResultatImport, SourceVue};
+pub use import::{OffreSemblable, OffreVue, ResultatImport, SourceVue};
 
 pub use offres::NouvelleOffre;
 
@@ -30,6 +31,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_initial.sql"),
     include_str!("../migrations/0002_details.sql"),
     include_str!("../migrations/0003_suivi.sql"),
+    include_str!("../migrations/0004_semblables.sql"),
 ];
 
 pub struct Db {
