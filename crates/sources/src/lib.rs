@@ -7,6 +7,7 @@
 
 pub mod jobposting;
 pub mod metadonnees;
+pub mod plateformes;
 pub mod texte;
 
 pub use unioffre_core::AnnonceBrute;

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ReglagesNatifs } from "./types";
+import type { LienRecherche, ReglagesNatifs } from "./types";
 import type { AnnonceBrute, Analyse, InfosApp, OffreVue, ResultatImport, StatutOffre } from "./types";
 
 /** Vrai quand l'interface tourne dans l'appli (et non dans un simple navigateur). */
@@ -15,5 +15,8 @@ export const api = {
   supprimer: (id: number) => invoke<void>("supprimer_offre", { id }),
   lireReglages: () => invoke<ReglagesNatifs>("lire_reglages"),
   ecrireReglages: (reglages: ReglagesNatifs) => invoke<void>("ecrire_reglages", { reglages }),
+  liensPlateformes: (motsCles: string, lieu: string) =>
+    invoke<LienRecherche[]>("liens_plateformes", { motsCles, lieu }),
+  ouvrirNavigateur: (url: string) => invoke<void>("ouvrir_navigateur", { url }),
   sauvegarderAvantMaj: () => invoke<string>("sauvegarder_base"),
 };

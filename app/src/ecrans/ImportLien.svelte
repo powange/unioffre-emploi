@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { readText } from "@tauri-apps/plugin-clipboard-manager";
   import { api } from "../lib/api";
-  import { SOURCES, type AnnonceBrute } from "../lib/types";
+  import { SOURCES, type AnnonceBrute, type PageAffichee } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
 
   let { onImportee }: { onImportee: () => void } = $props();
@@ -18,9 +21,45 @@
   let texteColle = $state("");
   let etape = $state<Etape>({ nom: "saisie" });
   let cle = 0;
+  /** Offre affichée dans la fenêtre de recherche, prête à être importée. */
+  let offreAffichee = $state<string | null>(null);
+
+  onMount(() => {
+    const arret = listen<PageAffichee>("navigateur-url", (e) => {
+      offreAffichee = e.payload?.est_offre ? e.payload.url : null;
+    });
+    return () => void arret.then((f) => f());
+  });
+
+  /** Importe directement le lien présent dans le presse-papier. */
+  async function importerPressePapier() {
+    let texte = "";
+    try {
+      texte = (await readText())?.trim() ?? "";
+    } catch {
+      texte = "";
+    }
+    const trouve = texte.match(/https?:\/\/\S+/)?.[0];
+    if (!trouve) {
+      etape = { nom: "erreur", message: "le presse-papier ne contient pas de lien. Copiez l'adresse de l'offre (Ctrl+C dans la barre d'adresse), puis réessayez." };
+      return;
+    }
+    lien = trouve;
+    await lancer();
+  }
+
+  function importerAffichee() {
+    if (!offreAffichee) return;
+    lien = offreAffichee;
+    void lancer();
+  }
 
   async function analyser(e: SubmitEvent) {
     e.preventDefault();
+    await lancer();
+  }
+
+  async function lancer() {
     if (!lien.trim()) return;
     etape = { nom: "lecture" };
     try {
@@ -54,6 +93,12 @@
 </script>
 
 <section class="carte import">
+  {#if offreAffichee}
+    <div class="affichee" role="status">
+      <span><strong>Offre ouverte dans la fenêtre de recherche</strong><br /><span class="url">{offreAffichee}</span></span>
+      <button class="bouton" disabled={etape.nom === "lecture"} onclick={importerAffichee}>Importer cette offre</button>
+    </div>
+  {/if}
   <form class="ligne" onsubmit={analyser}>
     <label class="champ lien">
       Importer une offre depuis son lien
@@ -63,8 +108,9 @@
         placeholder="https://www.hellowork.com/fr-fr/emplois/… , welcometothejungle.com, linkedin.com/jobs/view/…"
       />
     </label>
-    <button class="bouton" disabled={etape.nom === "lecture" || !lien.trim()}>
-      {etape.nom === "lecture" ? "Lecture…" : "Importer"}
+    <button class="bouton secondaire" disabled={etape.nom === "lecture" || !lien.trim()}>Importer</button>
+    <button type="button" class="bouton" disabled={etape.nom === "lecture"} onclick={importerPressePapier} title="Importe l'offre dont le lien est dans le presse-papier">
+      {etape.nom === "lecture" ? "Lecture…" : "Importer le lien copié"}
     </button>
   </form>
 
@@ -91,6 +137,11 @@
 </section>
 
 <style>
+  .affichee {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    background: var(--accent-pale); color: var(--accent-fonce); border-radius: var(--rayon); padding: 12px 16px;
+  }
+  .url { font-size: 12px; word-break: break-all; }
   .import { display: flex; flex-direction: column; gap: 12px; }
   .ligne { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
   .lien { flex: 1 1 360px; }

@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 unioffre-core.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 scraper.workspace = true
 chrono.workspace = true

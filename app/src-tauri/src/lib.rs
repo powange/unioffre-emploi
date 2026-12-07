@@ -2,6 +2,7 @@
 //! des commandes à l'interface.
 
 mod commandes;
+mod navigateur;
 mod reglages;
 
 use std::sync::Mutex;
@@ -44,6 +45,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(
             tauri_plugin_autostart::Builder::new()
                 .args([ARG_DEMARRAGE_AUTO])
@@ -69,6 +71,12 @@ pub fn run() {
             }
             Ok(())
         })
+        // Fermer la fenêtre principale quitte l'appli, même si la fenêtre de recherche est ouverte.
+        .on_window_event(|w, event| {
+            if w.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                w.app_handle().exit(0);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commandes::infos_app,
             commandes::rechercher_offres,
@@ -81,6 +89,8 @@ pub fn run() {
             commandes::sauvegarder_base,
             commandes::lire_reglages,
             commandes::ecrire_reglages,
+            navigateur::liens_plateformes,
+            navigateur::ouvrir_navigateur,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement d'Unioffre Emploi");
