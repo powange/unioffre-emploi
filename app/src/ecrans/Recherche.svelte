@@ -5,6 +5,7 @@
   import { CONTRATS, SOURCES, STATUTS, TELETRAVAIL, type OffreVue, type StatutOffre } from "../lib/types";
   import FormulaireOffre from "./FormulaireOffre.svelte";
   import ImportLien from "./ImportLien.svelte";
+  import RechercheFederee from "./RechercheFederee.svelte";
 
   let { onChange }: { onChange: () => void } = $props();
 
@@ -46,6 +47,7 @@
   </div>
 
   {#if dansTauri}
+    <RechercheFederee />
     <ImportLien
       onImportee={async () => {
         await charger();
@@ -64,8 +66,9 @@
     />
   {/if}
 
+  <h2>Mes offres</h2>
   <label class="champ">
-    Mots-clés ou métier
+    Rechercher dans mes offres
     <input type="search" bind:value={requete} oninput={charger} placeholder="ex. développeur Rust" />
   </label>
 
