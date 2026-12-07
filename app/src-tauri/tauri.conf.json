@@ -57,7 +57,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "A_REMPLACER_PAR_LA_CLE_PUBLIQUE",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY2QTJBOTRFMjFCNjYzNUUKUldSZVk3WWhUcW1pWmx3OENSeXZoanl1b0Era1RpSkQ4M281RDQ4Z0k0Q3pQaWtqY2d1NTR3ZGIK",
       "endpoints": [
         "https://github.com/powange/unioffre-emploi/releases/latest/download/latest.json"
       ],
