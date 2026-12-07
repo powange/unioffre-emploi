@@ -73,6 +73,18 @@ fn apercu(v: &str) -> String {
     }
 }
 
+/// Un identifiant n'est pas secret : début et fin visibles (« PAR_unio…e6b5 »)
+/// pour vérifier qu'il est dans le bon champ.
+fn apercu_identifiant(v: &str) -> String {
+    let n = v.chars().count();
+    if n <= 12 {
+        return v.to_owned();
+    }
+    let debut: String = v.chars().take(8).collect();
+    let fin: String = v.chars().skip(n - 4).collect();
+    format!("{debut}…{fin}")
+}
+
 #[derive(Serialize)]
 pub struct EtatChamp {
     champ: &'static str,
@@ -100,7 +112,13 @@ pub async fn etat_cles() -> Result<Vec<EtatService>, String> {
                     Ok(EtatChamp {
                         champ,
                         libelle,
-                        apercu: lire(service, champ)?.as_deref().map(apercu),
+                        apercu: lire(service, champ)?.as_deref().map(|v| {
+                            if champ == "client_id" || champ == "app_id" {
+                                apercu_identifiant(v)
+                            } else {
+                                apercu(v)
+                            }
+                        }),
                     })
                 })
                 .collect::<Result<Vec<_>, String>>()?;
@@ -114,6 +132,20 @@ pub async fn etat_cles() -> Result<Vec<EtatService>, String> {
         .collect()
 }
 
+/// Retire tout ce qu'un copier-coller peut ajouter (espaces, retours à la
+/// ligne, caractères invisibles, guillemets) : aucune clé n'en contient.
+fn nettoyer(v: &str) -> String {
+    v.chars()
+        .filter(|c| {
+            !c.is_whitespace()
+                && !matches!(
+                    c,
+                    '\u{200B}'..='\u{200D}' | '\u{FEFF}' | '\u{2060}' | '"' | '\'' | '«' | '»'
+                )
+        })
+        .collect()
+}
+
 /// Enregistre une valeur ; une valeur vide supprime la clé.
 #[tauri::command]
 pub async fn enregistrer_cle(
@@ -122,7 +154,8 @@ pub async fn enregistrer_cle(
     valeur: String,
 ) -> Result<(), String> {
     let e = entree(service, &champ)?;
-    let valeur = valeur.trim();
+    let valeur = nettoyer(&valeur);
+    let valeur = valeur.as_str();
     if valeur.is_empty() {
         return match e.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -171,36 +204,61 @@ async fn json(r: reqwest::Response) -> Result<serde_json::Value, String> {
 
 /// Jeton France Travail (identifiants client, portée « offres d'emploi »).
 pub async fn jeton_france_travail(client: &reqwest::Client) -> Result<String, String> {
-    let id = exiger(ServiceApi::FranceTravail, "client_id")?;
-    let secret = exiger(ServiceApi::FranceTravail, "client_secret")?;
+    let mut id = nettoyer(&exiger(ServiceApi::FranceTravail, "client_id")?);
+    let mut secret = nettoyer(&exiger(ServiceApi::FranceTravail, "client_secret")?);
+    // Les identifiants France Travail commencent par « PAR_ » : champs inversés ?
+    if !id.starts_with("PAR_") && secret.starts_with("PAR_") {
+        std::mem::swap(&mut id, &mut secret);
+    }
+    let url =
+        "https://entreprise.francetravail.fr/connexion/oauth2/access_token?realm=%2Fpartenaire";
     let mut derniere = String::new();
-    // Les applications récentes n'ont que « api_offresdemploiv2 » ; les plus
-    // anciennes demandent aussi « o2dsoffre ».
-    for scope in ["api_offresdemploiv2 o2dsoffre", "api_offresdemploiv2"] {
-        let r = client
-            .post("https://entreprise.francetravail.fr/connexion/oauth2/access_token?realm=%2Fpartenaire")
-            .form(&[
-                ("grant_type", "client_credentials"),
-                ("client_id", id.as_str()),
-                ("client_secret", secret.as_str()),
-                ("scope", scope),
-            ])
-            .send()
-            .await
-            .map_err(|e| format!("France Travail injoignable : {e}"))?;
-        match json(r).await {
-            Ok(v) => {
-                if let Some(j) = v.get("access_token").and_then(|t| t.as_str()) {
-                    return Ok(j.to_owned());
-                }
-                derniere = "jeton absent de la réponse".into();
+    // Identifiants dans le corps (méthode documentée), puis en en-tête Basic ;
+    // portée complète puis réduite (les applications récentes n'ont que la seconde).
+    for basic in [false, true] {
+        for scope in ["api_offresdemploiv2 o2dsoffre", "api_offresdemploiv2"] {
+            let mut corps = vec![("grant_type", "client_credentials"), ("scope", scope)];
+            let mut req = client.post(url);
+            if basic {
+                req = req.basic_auth(&id, Some(&secret));
+            } else {
+                corps.push(("client_id", id.as_str()));
+                corps.push(("client_secret", secret.as_str()));
             }
-            Err(e) => derniere = e,
+            let r = req
+                .form(&corps)
+                .send()
+                .await
+                .map_err(|e| format!("France Travail injoignable : {e}"))?;
+            match json(r).await {
+                Ok(v) => {
+                    if let Some(j) = v.get("access_token").and_then(|t| t.as_str()) {
+                        return Ok(j.to_owned());
+                    }
+                    derniere = "jeton absent de la réponse".into();
+                }
+                Err(e) => derniere = e,
+            }
         }
     }
-    Err(format!(
-        "{derniere}. Vérifiez les identifiants et que l'application est abonnée à l'API « Offres d'emploi v2 »."
-    ))
+    Err(if derniere.contains("invalid_client") {
+        let prefixe = if id.starts_with("PAR_") {
+            String::new()
+        } else {
+            " L'identifiant enregistré ne commence pas par « PAR_ » : ce n'est sans doute pas l'identifiant client de l'application.".into()
+        };
+        format!(
+            "France Travail ne reconnaît pas ce couple identifiant / clé secrète (invalid_client).{prefixe} \
+             Recopiez les deux valeurs depuis la page de l'application sur francetravail.io ; si la clé \
+             secrète a été régénérée, seule la dernière est valable."
+        )
+    } else if derniere.contains("invalid_scope") {
+        "Identifiants reconnus, mais l'application n'a pas accès à l'API « Offres d'emploi v2 » : \
+         abonnez-la sur francetravail.io (l'abonnement peut demander une validation)."
+            .into()
+    } else {
+        derniere
+    })
 }
 
 /// Interroge le service avec une petite recherche et résume le résultat.
@@ -275,6 +333,16 @@ mod tests {
     fn apercu_masque() {
         assert_eq!(apercu("PAR_unioffre_3f9a1b2c"), "••••1b2c");
         assert_eq!(apercu("court"), "••••");
+    }
+
+    #[test]
+    fn nettoyage_copier_coller() {
+        assert_eq!(nettoyer(" PAR_app_12ab\u{200B}\n"), "PAR_app_12ab");
+        assert_eq!(nettoyer("\"abc def\""), "abcdef");
+        assert_eq!(
+            apercu_identifiant("PAR_unioffre_0123456789e6b5"),
+            "PAR_unio…e6b5"
+        );
     }
 
     #[test]
