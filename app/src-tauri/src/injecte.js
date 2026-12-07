@@ -67,9 +67,16 @@
   function etat(cle, resultat, message) {
     const b = boutons.get(cle);
     if (!b) return;
-    b.dataset.etat = resultat;
-    b.textContent = { ok: "✓ Importée", doublon: "✓ Déjà importée", completee: "✓ Offre complétée", verifier: "À vérifier dans l'appli", erreur: "Échec – réessayer" }[resultat] || resultat;
-    b.title = message || "";
+    const libelle = { ok: "✓ Importée", doublon: "✓ Déjà importée", completee: "✓ Offre complétée", verifier: "À vérifier dans l'appli", erreur: "Échec – réessayer" }[resultat] || resultat;
+    // Les autres boutons de la même offre (carte de la liste, bouton flottant) suivent.
+    const memes = ["ok", "doublon", "completee"].includes(resultat) && b.dataset.url
+      ? [...document.querySelectorAll(".unioffre-bouton")].filter((x) => x.dataset.url && sansBarre(x.dataset.url) === sansBarre(b.dataset.url))
+      : [];
+    for (const x of new Set([b, ...memes])) {
+      x.dataset.etat = resultat;
+      x.textContent = x === b || resultat !== "completee" ? libelle : "✓ Importée";
+      x.title = message || "";
+    }
   }
 
   const STYLE = `
@@ -130,6 +137,7 @@
       const titre = propre(h && h.innerText).split("\n")[0] || propre(a.innerText).split("\n")[0] || propre(a.getAttribute("aria-label"));
       const b = bouton("＋ Importer", (b) =>
         envoyer({ url: lien, titre, texte: sansBoutons(carte.innerText).slice(0, 4000), jsonld: [], carte: true }, b));
+      b.dataset.url = lien;
       a.insertAdjacentElement("afterend", b);
     }
   }
@@ -249,10 +257,33 @@
       if (!document.body) return;
       poserBoutonsCartes();
       poserBoutonFlottant();
+      preremplirWttj();
     }, 300);
   }
 
   window.__unioffre = { etat, importerPage: () => importerPage(null) };
+
+  /** Parcours « Trouver un job » de WTTJ, qui n'accepte plus la recherche par
+   *  lien : préremplit le champ de l'étape (intitulé, puis lieu) avec ce que
+   *  l'utilisateur a saisi dans l'appli. Il choisit lui-même la suggestion. */
+  function preremplirWttj() {
+    if (!location.hostname.endsWith("welcometothejungle.com") || !location.pathname.includes("/get-started/")) return;
+    const p = new URLSearchParams(location.search);
+    for (const [cle, nom] of [["query", "unioffre-wttj-mots"], ["aroundQuery", "unioffre-wttj-lieu"]]) {
+      if (p.get(cle)) sessionStorage.setItem(nom, p.get(cle));
+    }
+    const etape = location.pathname.includes("job-title") ? "unioffre-wttj-mots"
+      : /location|localisation/.test(location.pathname) ? "unioffre-wttj-lieu" : null;
+    const valeur = etape && sessionStorage.getItem(etape);
+    if (!valeur) return;
+    const champ = [...document.querySelectorAll('input[type="text"], input:not([type])')]
+      .find((i) => i.offsetParent && !i.value && !i.dataset.unioffre);
+    if (!champ) return;
+    champ.dataset.unioffre = "1";
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(champ, valeur);
+    champ.dispatchEvent(new Event("input", { bubbles: true }));
+    sessionStorage.removeItem(etape);
+  }
 
   function demarrer() {
     const style = document.createElement("style");

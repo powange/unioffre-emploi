@@ -116,6 +116,7 @@
     return [
       d.experience && `Expérience : ${d.experience}`,
       d.qualification,
+      d.duree_contrat && `Durée : ${d.duree_contrat}`,
       d.duree_travail,
       !o.salaire && d.salaire_texte && `Salaire : ${d.salaire_texte}`,
       d.metier && (d.code_rome ? `${d.metier} (${d.code_rome})` : d.metier),
@@ -177,7 +178,7 @@
     <Modale titre="Supprimer l'offre ?" onFermer={() => (modale = null)}>
       <div class="confirmation">
         <p>
-          <strong>{modale.intitule}</strong>{#if modale.employeur} chez {modale.employeur}{/if} sera supprimée de vos offres,
+          <strong>{modale.intitule}</strong>{#if modale.employeur}{" "}chez {modale.employeur}{/if} sera supprimée de vos offres,
           avec son suivi de candidature. Cette action est définitive.
         </p>
         <div class="boutons">

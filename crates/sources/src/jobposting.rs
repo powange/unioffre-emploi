@@ -115,6 +115,41 @@ fn salaire(v: Option<&Value>) -> Option<Salaire> {
     })
 }
 
+/// Salaire tel que publié quand il n'est pas annuel (« 2 100 – 2 350 € / mois »).
+fn salaire_affiche(v: Option<&Value>) -> Option<String> {
+    let base = v?;
+    let valeur = base.get("value").unwrap_or(base);
+    let unite =
+        texte(valeur.get("unitText").or_else(|| base.get("unitText")))?.to_ascii_uppercase();
+    let par = match unite.as_str() {
+        "MONTH" => "mois",
+        "HOUR" => "heure",
+        "DAY" => "jour",
+        "WEEK" => "semaine",
+        _ => return None,
+    };
+    let f = |x: f64| {
+        let n = x.round() as u64;
+        let t = n.to_string();
+        // Séparateur de milliers français (espace).
+        let mut out = String::new();
+        for (i, c) in t.chars().enumerate() {
+            if i > 0 && (t.len() - i) % 3 == 0 {
+                out.push(' ');
+            }
+            out.push(c);
+        }
+        out
+    };
+    let min = nombre(valeur.get("minValue")).or_else(|| nombre(valeur.get("value")));
+    let max = nombre(valeur.get("maxValue"));
+    match (min, max) {
+        (Some(a), Some(b)) if a != b => Some(format!("{} – {} € / {par}", f(a), f(b))),
+        (Some(a), _) | (None, Some(a)) => Some(format!("{} € / {par}", f(a))),
+        _ => None,
+    }
+}
+
 fn date(v: Option<&Value>) -> Option<NaiveDate> {
     let s = texte(v)?;
     NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok()
@@ -172,7 +207,10 @@ fn convertir(jp: &Value, url: Option<&str>) -> AnnonceBrute {
         reference: identifiant(jp.get("identifier")),
         intitule: texte(jp.get("title")).unwrap_or_default(),
         employeur_nom: org.and_then(|o| texte(Some(o))),
-        employeur_site: org.and_then(|o| texte(o.get("sameAs").or_else(|| o.get("url")))),
+        // La page de l'entreprise sur la plateforme n'est pas son site.
+        employeur_site: org
+            .and_then(|o| texte(o.get("sameAs").or_else(|| o.get("url"))))
+            .filter(|u| !crate::plateformes::est_domaine_plateforme(u)),
         lieu: match (&ville, &code_postal) {
             (Some(v), Some(cp)) => Some(format!("{v} ({})", cp.get(..2).unwrap_or(cp))),
             (Some(v), None) => Some(v.clone()),
@@ -204,6 +242,18 @@ fn experience(v: Option<&Value>) -> Option<String> {
         .map(|t| html_vers_texte(&t))
 }
 
+/// Catégories schema.org de diplôme (en anglais) → niveau d'études français.
+pub(crate) fn niveau_etudes(q: &str) -> String {
+    match q.trim().to_lowercase().as_str() {
+        "high school" => "Bac".into(),
+        "associate degree" => "Bac +2".into(),
+        "bachelor degree" => "Bac +3".into(),
+        "postgraduate degree" => "Bac +5".into(),
+        "professional certificate" => "Certificat professionnel".into(),
+        _ => q.trim().to_owned(),
+    }
+}
+
 fn details(jp: &Value) -> DetailsOffre {
     let org = jp.get("hiringOrganization");
     let metier = texte(jp.get("occupationalCategory"));
@@ -222,7 +272,10 @@ fn details(jp: &Value) -> DetailsOffre {
         experience: experience(jp.get("experienceRequirements")),
         qualification: jp
             .get("educationRequirements")
-            .and_then(|e| texte(e.get("credentialCategory")).or_else(|| texte(Some(e)))),
+            .and_then(|e| texte(e.get("credentialCategory")).or_else(|| texte(Some(e))))
+            .map(|q| niveau_etudes(&q)),
+        avantages: texte(jp.get("jobBenefits")).map(|t| html_vers_texte(&t)),
+        salaire_texte: salaire_affiche(jp.get("baseSalary")),
         metier,
         code_rome,
         duree_travail: texte(jp.get("workHours")),
@@ -253,6 +306,8 @@ mod tests {
         let d = extraire(html, None).unwrap().details;
         assert_eq!(d.experience.as_deref(), Some("2 ans"));
         assert_eq!(d.qualification.as_deref(), Some("Bac+5"));
+        assert_eq!(niveau_etudes("postgraduate degree"), "Bac +5");
+        assert_eq!(niveau_etudes("associate degree"), "Bac +2");
         assert_eq!(d.code_rome.as_deref(), Some("M1805"));
         assert_eq!(d.duree_travail.as_deref(), Some("35H/semaine"));
         assert_eq!(d.limite_le, NaiveDate::from_ymd_opt(2027, 1, 31));
@@ -342,5 +397,17 @@ mod tests {
     #[test]
     fn page_sans_jobposting() {
         assert!(extraire("<html><body>Rien</body></html>", None).is_none());
+    }
+
+    #[test]
+    fn salaire_mensuel_affiche() {
+        let v: Value = serde_json::from_str(
+            r#"{"@type":"MonetaryAmount","currency":"EUR","value":{"minValue":2100,"maxValue":2350,"unitText":"MONTH"}}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            salaire_affiche(Some(&v)).as_deref(),
+            Some("2 100 – 2 350 € / mois")
+        );
     }
 }

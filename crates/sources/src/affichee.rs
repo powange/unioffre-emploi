@@ -72,10 +72,18 @@ pub fn annonce(page: &PageAffichee) -> Option<AnnonceBrute> {
                 if page.carte && a.lieu.is_none() {
                     a.lieu = lieu_de_carte(&texte);
                 }
+                if page.carte {
+                    a.publiee_le = a.publiee_le.or_else(|| publiee_il_y_a(&texte));
+                    a.description = extrait_de_carte(&texte, &a.intitule);
+                }
                 a
             }
         }
     };
+    if source_depuis_url(url) == Source::Wttj {
+        let texte: String = page.texte.chars().take(TEXTE_MAX).collect();
+        crate::affichee_wttj::completer(&mut a, &texte);
+    }
     a.intitule = a.intitule.trim().to_owned();
     if a.intitule.is_empty() {
         return None;
@@ -84,7 +92,68 @@ pub fn annonce(page: &PageAffichee) -> Option<AnnonceBrute> {
     a.source = Some(source_depuis_url(url));
     a.id_source = crate::id_depuis_url(url).or(a.id_source);
     a.url = Some(crate::url_normalisee(url));
+    // Le numéro de l'offre est dans son lien (France Travail : …/detail/217HKNS).
+    if a.details.numero.is_none() && a.source == Some(Source::FranceTravail) {
+        a.details.numero = a.id_source.clone();
+    }
     Some(a)
+}
+
+/// « Publié il y a 2 jours » / « aujourd'hui » / « hier » → date.
+fn publiee_il_y_a(texte: &str) -> Option<chrono::NaiveDate> {
+    let aujourdhui = chrono::Local::now().date_naive();
+    texte.lines().find_map(|l| {
+        let b = l.trim().to_lowercase();
+        let reste = b
+            .strip_prefix("publié ")
+            .or_else(|| b.strip_prefix("publiée "))?;
+        if reste.contains("aujourd") {
+            return Some(aujourdhui);
+        }
+        if reste.contains("hier") {
+            return aujourdhui.pred_opt();
+        }
+        let n: i64 = reste.split_whitespace().find_map(|m| m.parse().ok())?;
+        let jours = if reste.contains("mois") {
+            n * 30
+        } else if reste.contains("semaine") {
+            n * 7
+        } else {
+            n
+        };
+        aujourdhui.checked_sub_signed(chrono::Duration::days(jours))
+    })
+}
+
+/// Extrait de description d'une carte de résultats, sans le titre, la ligne
+/// employeur/lieu, la date ni le contrat (déjà rangés dans leurs champs).
+fn extrait_de_carte(texte: &str, intitule: &str) -> Option<String> {
+    let titre = intitule.to_lowercase();
+    let lignes: Vec<&str> = texte
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .filter(|l| {
+            let b = l.to_lowercase();
+            !b.starts_with(&titre)
+                && !b.starts_with("publié")
+                && !b.contains("offre déjà vue")
+                && lieu_de_carte(l).is_none()
+                && ![
+                    "cdi",
+                    "cdd",
+                    "intérim",
+                    "interim",
+                    "alternance",
+                    "stage",
+                    "freelance",
+                ]
+                .contains(&b.as_str())
+                && !(b.len() <= 12 && (b.starts_with("cdd") || b.starts_with("cdi")))
+        })
+        .collect();
+    let extrait = lignes.join("\n");
+    (extrait.chars().count() >= 40).then_some(extrait)
 }
 
 /// Ligne « EMPLOYEUR - 33 - BORDEAUX » des cartes France Travail → « Bordeaux (33) ».
@@ -216,5 +285,17 @@ mod tests {
             "https://www.welcometothejungle.com/fr/companies/a/jobs/b"
         ));
         assert!(!plateforme_connue("https://exemple.fr/offre"));
+    }
+
+    #[test]
+    fn extrait_carte_nettoye() {
+        let t = "Développeur web (H/F)\nTEAMIS - 13 - MARSEILLE 7E\nDescription du poste : vous rejoindrez une jeune start-up du voyage...\nPublié il y a 2 jours\nCDI";
+        let e = extrait_de_carte(t, "Développeur web (H/F)").unwrap();
+        assert_eq!(
+            e,
+            "Description du poste : vous rejoindrez une jeune start-up du voyage..."
+        );
+        let d = publiee_il_y_a(t).unwrap();
+        assert_eq!((chrono::Local::now().date_naive() - d).num_days(), 2);
     }
 }

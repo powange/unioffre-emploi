@@ -14,9 +14,9 @@ pub struct ValeurInconnue {
 macro_rules! enum_texte {
     ($(#[$m:meta])* $nom:ident { $($var:ident => $code:literal, $libelle:literal;)+ }) => {
         $(#[$m])*
+        // Sérialisé avec son code (comme en base) : « hellowork », pas « hello_work ».
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-        #[serde(rename_all = "snake_case")]
-        pub enum $nom { $($var),+ }
+        pub enum $nom { $(#[serde(rename = $code)] $var),+ }
 
         impl $nom {
             pub const TOUS: &'static [$nom] = &[$($nom::$var),+];
@@ -138,6 +138,21 @@ mod tests {
         let json = serde_json::to_string(&StatutCandidature::OffreRecue).unwrap();
         assert_eq!(json, "\"offre_recue\"");
         assert_eq!(Teletravail::Total.to_string(), "Télétravail total");
+    }
+
+    /// L'interface reçoit le même code qu'en base (« hellowork », pas « hello_work »).
+    #[test]
+    fn serde_source_utilise_le_code() {
+        for s in Source::TOUS {
+            assert_eq!(
+                serde_json::to_string(s).unwrap(),
+                format!("\"{}\"", s.code())
+            );
+            assert_eq!(
+                serde_json::from_str::<Source>(&format!("\"{}\"", s.code())).unwrap(),
+                *s
+            );
+        }
     }
 
     #[test]

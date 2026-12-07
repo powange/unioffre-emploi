@@ -64,6 +64,12 @@
     Choisissez une plateforme : ses résultats s'affichent à droite, où vous naviguez comme d'habitude. Chaque offre y
     porte un bouton « ＋ Importer » qui l'ajoute à vos offres en un clic.
   </p>
+  {#if navigateur.ouvert && navigateur.source === "wttj"}
+    <p class="note">
+      Welcome to the Jungle n'accepte plus la recherche par lien : son parcours « Trouver un job » s'ouvre avec vos
+      mots-clés déjà saisis. Choisissez la suggestion, puis le niveau d'expérience et le lieu.
+    </p>
+  {/if}
   {#if erreur}<p role="alert">Erreur : {erreur}</p>{/if}
 </section>
 
@@ -73,8 +79,10 @@
   .ligne .champ { flex: 1 1 200px; }
   .ligne .mots { flex: 2 1 280px; }
   .ligne .rayon { flex: 0 1 130px; }
-  .plateformes { display: flex; gap: 8px; flex-wrap: wrap; }
+  /* Grille : les boutons gardent la même largeur quand la colonne se rétrécit (panneau ouvert). */
+  .plateformes { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
   .plateforme { display: inline-flex; align-items: center; gap: 8px; }
   .plateforme.active { border-color: var(--accent); color: var(--accent-fonce); background: var(--accent-pale); }
+  .note { margin: 0; font-size: 13px; padding: 8px 12px; border-radius: 8px; background: var(--alerte-fond); color: var(--alerte-texte); }
   .doux { margin: 0; color: var(--texte-doux); font-size: 13px; }
 </style>

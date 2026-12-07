@@ -18,6 +18,9 @@ export interface DetailsOffre {
   code_rome: string | null;
   duree_travail: string | null;
   salaire_texte: string | null;
+  duree_contrat: string | null;
+  horaires: string | null;
+  avantages: string | null;
   competences: string | null;
   url_candidature: string | null;
   employeur_description: string | null;
@@ -28,7 +31,7 @@ export interface DetailsOffre {
 
 export const detailsVides = (): DetailsOffre => ({
   numero: null, mise_a_jour_le: null, limite_le: null, experience: null, qualification: null, metier: null,
-  code_rome: null, duree_travail: null, salaire_texte: null, competences: null, url_candidature: null,
+  code_rome: null, duree_travail: null, salaire_texte: null, duree_contrat: null, horaires: null, avantages: null, competences: null, url_candidature: null,
   employeur_description: null, employeur_site: null, employeur_secteur: null, employeur_effectif: null,
 });
 

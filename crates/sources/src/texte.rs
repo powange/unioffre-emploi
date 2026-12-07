@@ -72,7 +72,42 @@ const BRUIT: &[&str] = &[
     "s'identifier",
     "se connecter",
     "rechercher",
+    "afficher plus",
+    "voir plus",
+    "promu",
+    "sauvegarder",
+    "signaler cette offre",
 ];
+
+/// Lignes d'interface LinkedIn (« Faites partie des 25 premiers candidats »…).
+fn est_bruit(l: &str) -> bool {
+    let b = l.to_lowercase();
+    BRUIT.contains(&b.as_str())
+        || b.starts_with("faites partie des")
+        || b.contains("candidats")
+            && (b.starts_with("plus de") || b.chars().next().is_some_and(|c| c.is_ascii_digit()))
+        || b.starts_with("il y a ") && b.chars().count() < 40
+        || b.starts_with("republié")
+}
+
+/// « Libellé : valeur » ou « Libellé » puis la valeur sur la ligne suivante.
+fn rubrique(lignes: &[&str], libelle: &str) -> Option<String> {
+    let lib = libelle.to_lowercase();
+    lignes
+        .iter()
+        .enumerate()
+        .find_map(|(i, l)| {
+            let b = l.to_lowercase();
+            if b == lib {
+                lignes.get(i + 1).map(|v| v.to_string())
+            } else {
+                b.strip_prefix(&lib)
+                    .filter(|r| r.trim_start().starts_with(':'))
+                    .map(|_| l.split_once(':').map_or("", |(_, v)| v).trim().to_owned())
+            }
+        })
+        .filter(|v| !v.is_empty())
+}
 
 pub fn analyser(texte: &str, url: Option<&str>) -> AnnonceBrute {
     let lignes: Vec<&str> = texte
@@ -82,15 +117,47 @@ pub fn analyser(texte: &str, url: Option<&str>) -> AnnonceBrute {
         .collect();
     let intitule = lignes
         .iter()
-        .find(|l| {
-            let bas = l.to_lowercase();
-            l.chars().count() >= 4 && l.chars().count() <= 150 && !BRUIT.contains(&bas.as_str())
-        })
+        .find(|l| l.chars().count() >= 4 && l.chars().count() <= 150 && !est_bruit(l))
         .map(|l| (*l).to_owned())
         .unwrap_or_default();
     let mut a = deviner_details(texte);
+    let propres: Vec<&str> = lignes.iter().copied().filter(|l| !est_bruit(l)).collect();
+    a.description = Some(propres.join("\n")).filter(|d| !d.is_empty());
+    // LinkedIn : l'employeur et le lieu suivent l'intitulé, sur une ligne
+    // « Employeur · Lieu » ou sur deux lignes.
+    if url.is_some_and(|u| u.contains("linkedin.com"))
+        && let Some(i) = propres.iter().position(|l| *l == intitule)
+    {
+        // L'intitulé est parfois répété (lien + titre de la carte).
+        let mut i = i;
+        while propres.get(i + 1) == Some(&intitule.as_str()) {
+            i += 1;
+        }
+        let court = |l: &str| l.chars().count() <= 80 && !l.ends_with('.');
+        match propres.get(i + 1).filter(|l| court(l)) {
+            Some(l) if l.contains(" · ") => {
+                let mut p = l.split(" · ");
+                a.employeur_nom = p.next().map(|e| e.trim().to_owned());
+                a.lieu = p
+                    .next()
+                    .map(|v| v.split(',').next().unwrap_or(v).trim().to_owned());
+            }
+            Some(l) => {
+                a.employeur_nom = Some(l.trim().to_owned());
+                a.lieu = propres
+                    .get(i + 2)
+                    .filter(|l| court(l))
+                    .filter(|v| !v.chars().any(|c| c.is_ascii_digit()) || v.contains('('))
+                    .map(|v| v.split(',').next().unwrap_or(v).trim().to_owned());
+            }
+            None => {}
+        }
+        a.details.duree_travail = rubrique(&propres, "Temps de travail hebdomadaire")
+            .or_else(|| rubrique(&propres, "Type d'emploi"));
+        a.details.employeur_secteur = rubrique(&propres, "Secteurs");
+        a.details.metier = rubrique(&propres, "Fonction");
+    }
     a.intitule = intitule;
-    a.description = Some(lignes.join("\n")).filter(|d| !d.is_empty());
     if let Some(u) = url.map(str::trim).filter(|u| !u.is_empty()) {
         a.source = Some(source_depuis_url(u));
         a.id_source = id_depuis_url(u);
@@ -115,6 +182,9 @@ mod tests {
         assert_eq!(a.contrat, Some(Contrat::Cdi));
         assert_eq!(a.teletravail, Some(Teletravail::Hybride));
         assert_eq!(a.source, Some(Source::LinkedIn));
+        assert_eq!(a.employeur_nom.as_deref(), Some("Nordlys Logiciels"));
+        assert_eq!(a.lieu.as_deref(), Some("Lyon"));
+        assert!(!a.description.unwrap().contains("Enregistrer"));
         assert_eq!(a.id_source.as_deref(), Some("4123456789"));
         assert_eq!(
             a.url.as_deref(),
@@ -127,5 +197,24 @@ mod tests {
         let a = analyser("   \n ", None);
         assert!(a.intitule.is_empty());
         assert!(a.description.is_none());
+    }
+
+    #[test]
+    fn linkedin_sur_plusieurs_lignes() {
+        let t = "Comptable confirmé H/F\nMARIETTON DEVELOPPEMENT\nAix-en-Provence\nPostuler\nEnregistrer\nFaites partie des 25 premiers candidats\nTemps de travail hebdomadaire : 39 heures\nSecteurs\nImmobilier\nCDI, poste basé à Aix.";
+        let a = analyser(
+            t,
+            Some("https://fr.linkedin.com/jobs/view/comptable-confirme-123"),
+        );
+        assert_eq!(a.intitule, "Comptable confirmé H/F");
+        assert_eq!(a.employeur_nom.as_deref(), Some("MARIETTON DEVELOPPEMENT"));
+        assert_eq!(a.lieu.as_deref(), Some("Aix-en-Provence"));
+        assert_eq!(a.details.duree_travail.as_deref(), Some("39 heures"));
+        assert_eq!(a.details.employeur_secteur.as_deref(), Some("Immobilier"));
+        let d = a.description.unwrap();
+        assert!(
+            !d.contains("Postuler") && !d.contains("premiers candidats"),
+            "{d}"
+        );
     }
 }
