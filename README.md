@@ -40,12 +40,13 @@ cd app && npm run check          # types TypeScript / Svelte
 
 La mise à jour automatique lit `latest.json` sur la dernière release GitHub et vérifie la signature de l'installeur avec la clé publique intégrée dans `app/src-tauri/tauri.conf.json`.
 
-1. Monter la version dans `Cargo.toml` (`[workspace.package] version`) et `app/package.json`.
-2. Fusionner sur `main`, puis pousser un tag : `git tag v0.2.0 && git push origin v0.2.0`.
-3. Le workflow `release.yml` compile l'installeur Windows, le signe et publie la release avec `latest.json`.
+1. Dans une PR, monter la version dans `Cargo.toml` (`[workspace.package] version`) et `app/package.json` (les deux doivent être identiques).
+2. Fusionner la PR sur `main` : le workflow `release.yml` voit qu'aucun tag `vX.Y.Z` n'existe pour cette version, compile l'installeur Windows, le signe, crée le tag et publie la release avec `latest.json`.
+
+Le workflow peut aussi être relancé à la main (onglet Actions, « Run workflow »). Une fusion qui ne change pas la version ne publie rien.
 
 Secrets GitHub requis : `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
 > **La clé privée de mise à jour doit être sauvegardée hors ligne.** Si elle est perdue, les applis déjà installées ne pourront plus recevoir de mise à jour.
 
-Un tag avec un suffixe (`v0.2.0-beta.1`) publie une pré-version.
+Une version avec un suffixe (`0.2.0-beta.1`) est publiée comme pré-version.
