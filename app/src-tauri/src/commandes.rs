@@ -6,7 +6,7 @@ use tauri::State;
 use unioffre_core::{
     AnnonceBrute, Contrat, Id, Salaire, StatutCandidature, StatutOffre, Teletravail,
 };
-use unioffre_storage::{AFaire, CarteSuivi, NouvelleOffre, OffreVue, ResultatImport};
+use unioffre_storage::{AFaire, Bilan, CarteSuivi, NouvelleOffre, OffreVue, ResultatImport};
 
 /// Erreur renvoyée à l'interface sous forme de texte.
 #[derive(Debug, thiserror::Error)]
@@ -336,6 +336,13 @@ pub async fn completer_candidature(
 pub async fn noter_relance(id: Id, etat: State<'_, Etat>) -> Resultat<()> {
     let aujourdhui = chrono::Local::now().date_naive();
     Ok(verrou(&etat)?.noter_relance(id, aujourdhui)?)
+}
+
+/// Bilan des candidatures (tableau de bord).
+#[tauri::command]
+pub async fn bilan(etat: State<'_, Etat>) -> Resultat<Bilan> {
+    let aujourdhui = chrono::Local::now().date_naive();
+    Ok(verrou(&etat)?.bilan(aujourdhui)?)
 }
 
 /// Liste « À faire aujourd'hui ».

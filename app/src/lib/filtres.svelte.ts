@@ -1,10 +1,11 @@
 // Filtres et tri de « Mes offres » : appliqués sur la liste déjà chargée,
 // mémorisés d'une session à l'autre.
 import type { Contrat, OffreVue, Source, StatutOffre, Teletravail } from "./types";
+import { correspondance } from "./profil.svelte";
 
 export type FiltreStatut = "toutes" | "en_cours" | StatutOffre;
 export type Periode = "toutes" | "1" | "7" | "30";
-export type Tri = "import" | "publication" | "salaire" | "intitule" | "employeur";
+export type Tri = "import" | "publication" | "salaire" | "intitule" | "employeur" | "correspondance";
 export type Vue = "cartes" | "liste";
 
 export interface Filtres {
@@ -27,6 +28,7 @@ export const TRIS: Record<Tri, string> = {
   salaire: "Salaire le plus élevé",
   intitule: "Intitulé (A → Z)",
   employeur: "Employeur (A → Z)",
+  correspondance: "Meilleure correspondance",
 };
 
 export const PERIODES: Record<Periode, string> = {
@@ -82,7 +84,10 @@ export function appliquer(offres: OffreVue[], f: Filtres, maintenant = Date.now(
       (limite == null || dateDe(o) >= limite),
   );
   const texte = (v: string | null) => (v ?? "￿").toLocaleLowerCase("fr");
+  const scores = new Map<number, number>();
+  if (f.tri === "correspondance") for (const o of gardees) scores.set(o.id, correspondance(o).score ?? -1);
   const comparer: Record<Tri, (a: OffreVue, b: OffreVue) => number> = {
+    correspondance: (a, b) => (scores.get(b.id) ?? -1) - (scores.get(a.id) ?? -1),
     import: (a, b) => Date.parse(b.creee_le) - Date.parse(a.creee_le),
     publication: (a, b) => dateDe(b) - dateDe(a),
     salaire: (a, b) => salaireDe(b) - salaireDe(a),

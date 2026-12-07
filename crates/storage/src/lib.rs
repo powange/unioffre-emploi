@@ -10,7 +10,7 @@ mod import;
 mod offres;
 mod rapprochement;
 
-pub use a_faire::{AFaire, Rappel, SAUVEGARDES_GARDEES, sauvegardes};
+pub use a_faire::{AFaire, Bilan, Rappel, SAUVEGARDES_GARDEES, sauvegardes};
 pub use candidatures::CarteSuivi;
 pub use documents::{DocumentVue, PieceJointe};
 pub use import::{OffreSemblable, OffreVue, ResultatImport, SourceVue};

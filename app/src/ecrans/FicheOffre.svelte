@@ -2,6 +2,9 @@
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { CONTRATS, ETAPES, SOURCES, STATUTS, TELETRAVAIL, type OffreVue, type StatutOffre } from "../lib/types";
   import LogoPlateforme from "./LogoPlateforme.svelte";
+  import { api, dansTauri } from "../lib/api";
+  import { correspondance, niveau, profil } from "../lib/profil.svelte";
+  import type { Entreprise } from "../lib/types";
 
   // Fiche de lecture d'une offre : tout ce qui est connu, présenté pour être lu
   // (la modification reste dans le formulaire, ouvert par « Modifier »).
@@ -36,6 +39,34 @@
   }
 
   const d = $derived(o.details);
+
+  const corresp = $derived(profil.rempli ? correspondance(o, profil.valeur) : null);
+
+  // Fiche de l'entreprise au registre officiel, à la demande.
+  let registre = $state<Entreprise[] | null>(null);
+  let registreErreur = $state<string | null>(null);
+  let registreEnCours = $state(false);
+  let registrePour = $state<number | null>(null);
+  $effect(() => {
+    // Nouvelle offre affichée (← →) : on repart de zéro.
+    if (registrePour !== o.id) {
+      registre = null;
+      registreErreur = null;
+    }
+  });
+  async function chercherRegistre() {
+    if (!o.employeur) return;
+    registreEnCours = true;
+    registreErreur = null;
+    try {
+      registre = await api.ficheEntreprise(o.employeur);
+      registrePour = o.id;
+    } catch (e) {
+      registreErreur = String(e);
+    } finally {
+      registreEnCours = false;
+    }
+  }
   const plateformes = $derived(o.sources.filter((s) => s.source !== "manuelle"));
 
   const euros = (n: number) => `${n.toLocaleString("fr-FR")} €`;
@@ -208,6 +239,18 @@
     </div>
 
     <aside class="cote">
+      {#if corresp && corresp.score !== null}
+        <section class="encadre">
+          <h3>Correspondance avec votre profil <span class="score {niveau(corresp.score)}">{corresp.score} %</span></h3>
+          <ul class="criteres">
+            {#each corresp.criteres as c (c.libelle)}
+              <li class:ok={c.ok === true} class:ko={c.ok === false}>{c.ok === true ? "✓" : c.ok === false ? "✗" : "?"} {c.libelle}</li>
+            {/each}
+          </ul>
+          {#if corresp.trouves.length}<p class="mots">Trouvés : {corresp.trouves.join(", ")}</p>{/if}
+          {#if corresp.manquants.length}<p class="mots doux">Absents : {corresp.manquants.join(", ")}</p>{/if}
+        </section>
+      {/if}
       {#if poste.length}
         <section class="encadre">
           <h3>Le poste en bref</h3>
@@ -241,11 +284,44 @@
           </ul>
         </section>
       {/if}
+      {#if o.employeur && dansTauri}
+        <section class="encadre">
+          <h3>Registre des entreprises</h3>
+          {#if registre === null}
+            <button class="lien" disabled={registreEnCours} onclick={chercherRegistre}>
+              {registreEnCours ? "Recherche…" : `Chercher « ${o.employeur} »`}
+            </button>
+            <p class="mots doux">SIREN, siège, activité et effectif, d'après la base officielle de l'État.</p>
+          {:else if registre.length === 0}
+            <p class="mots doux">Aucune entreprise trouvée sous ce nom (cabinet de recrutement ou nom commercial ?).</p>
+          {:else}
+            <ul class="registre">
+              {#each registre.slice(0, 3) as e (e.siren)}
+                <li>
+                  <button class="lien" onclick={() => openUrl(`https://annuaire-entreprises.data.gouv.fr/entreprise/${e.siren}`)}>{e.nom} ↗</button>
+                  <span class="doux">{[e.adresse, e.tranche_effectif, e.code_naf && `APE ${e.code_naf}`].filter(Boolean).join(" · ")}</span>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          {#if registreErreur}<p class="mots ko">{registreErreur}</p>{/if}
+        </section>
+      {/if}
     </aside>
   </div>
 </article>
 
 <style>
+  .score { margin-left: 6px; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+  .score.fort { background: var(--succes-fond); color: var(--succes-texte); }
+  .score.moyen { background: var(--alerte-fond); color: var(--alerte-texte); }
+  .score.faible { background: var(--neutre-pale); color: var(--texte-doux); }
+  .criteres { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .criteres .ok { color: var(--succes-texte); }
+  .criteres .ko, .ko { color: var(--danger-texte); }
+  .mots { margin: 6px 0 0; font-size: 12px; }
+  .registre { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .registre li { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
   .fiche { display: flex; flex-direction: column; gap: 18px; }
   .tete { display: flex; flex-direction: column; gap: 10px; }
   .employeur { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 17px; }

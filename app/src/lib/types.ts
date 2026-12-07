@@ -288,3 +288,26 @@ export interface ResultatService {
   total: number | null;
   annonces: Trouvee[];
 }
+
+/** Entreprise du registre officiel (API Recherche d'entreprises). */
+export interface Entreprise {
+  siren: string;
+  siret_siege: string | null;
+  nom: string;
+  adresse: string | null;
+  code_naf: string | null;
+  tranche_effectif: string | null;
+}
+
+/** Bilan des candidatures. */
+export interface Bilan {
+  envoyees: number;
+  envoyees_30j: number;
+  reponses: number;
+  entretiens: number;
+  offres_recues: number;
+  /** [source, envoyées, entretiens] */
+  par_source: [string, number, number][];
+  /** [lundi AAAA-MM-JJ, nombre] sur 8 semaines */
+  par_semaine: [string, number][];
+}

@@ -321,3 +321,112 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 }
+
+/// Bilan des candidatures (tableau de bord).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Bilan {
+    /// Candidatures envoyées (date de candidature renseignée).
+    pub envoyees: i64,
+    pub envoyees_30j: i64,
+    /// Réponses reçues : entretien, offre ou refus.
+    pub reponses: i64,
+    /// Entretiens obtenus (y compris ceux qui ont mené à une offre).
+    pub entretiens: i64,
+    pub offres_recues: i64,
+    /// Par plateforme d'origine : (source, envoyées, entretiens).
+    pub par_source: Vec<(String, i64, i64)>,
+    /// Envoyées par semaine, des 8 dernières semaines (lundi, nombre), de la plus ancienne à la plus récente.
+    pub par_semaine: Vec<(NaiveDate, i64)>,
+}
+
+impl Db {
+    pub fn bilan(&self, aujourdhui: NaiveDate) -> Resultat<Bilan> {
+        use chrono::Datelike;
+        let compter = |condition: &str| -> Resultat<i64> {
+            Ok(self.conn.query_row(
+                &format!("SELECT COUNT(*) FROM candidatures WHERE postulee_le IS NOT NULL AND ({condition})"),
+                [],
+                |r| r.get(0),
+            )?)
+        };
+        let il_y_a_30 = (aujourdhui - Duration::days(30)).to_string();
+        let mut b = Bilan {
+            envoyees: compter("1")?,
+            envoyees_30j: self.conn.query_row(
+                "SELECT COUNT(*) FROM candidatures WHERE postulee_le >= ?1",
+                [&il_y_a_30],
+                |r| r.get(0),
+            )?,
+            reponses: compter(
+                "statut IN ('entretien', 'offre_recue', 'refusee') OR entretien_le IS NOT NULL",
+            )?,
+            entretiens: compter(
+                "statut IN ('entretien', 'offre_recue') OR entretien_le IS NOT NULL",
+            )?,
+            offres_recues: compter("statut = 'offre_recue'")?,
+            ..Default::default()
+        };
+        let mut st = self.conn.prepare(
+            "SELECT COALESCE((SELECT a.source FROM annonces a WHERE a.offre_id = c.offre_id ORDER BY a.id LIMIT 1), 'manuelle') AS s, \
+                    COUNT(*), \
+                    SUM(c.statut IN ('entretien', 'offre_recue') OR c.entretien_le IS NOT NULL) \
+             FROM candidatures c WHERE c.postulee_le IS NOT NULL GROUP BY s ORDER BY 2 DESC",
+        )?;
+        b.par_source = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<_, _>>()?;
+        let lundi = aujourdhui - Duration::days(aujourdhui.weekday().num_days_from_monday() as i64);
+        for i in (0..8).rev() {
+            let debut = lundi - Duration::weeks(i);
+            let fin = debut + Duration::days(7);
+            let n: i64 = self.conn.query_row(
+                "SELECT COUNT(*) FROM candidatures WHERE postulee_le >= ?1 AND postulee_le < ?2",
+                [debut.to_string(), fin.to_string()],
+                |r| r.get(0),
+            )?;
+            b.par_semaine.push((debut, n));
+        }
+        Ok(b)
+    }
+}
+
+#[cfg(test)]
+mod tests_bilan {
+    use crate::{Db, NouvelleOffre};
+    use chrono::NaiveDate;
+    use unioffre_core::StatutCandidature;
+
+    #[test]
+    fn bilan() {
+        let mut db = Db::en_memoire().unwrap();
+        let j = |s: &str| s.parse::<NaiveDate>().unwrap();
+        for (i, (date, etape)) in [
+            ("2026-12-02", StatutCandidature::Postulee),
+            ("2026-11-20", StatutCandidature::Entretien),
+            ("2026-10-01", StatutCandidature::Refusee),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let o = db
+                .creer_offre(&NouvelleOffre {
+                    intitule: format!("Offre {i}"),
+                    ..Default::default()
+                })
+                .unwrap();
+            let c = db.suivre_offre(o).unwrap();
+            db.deplacer_candidature(c, etape).unwrap();
+            db.completer_candidature(c, Some(j(date)), None, None, None)
+                .unwrap();
+        }
+        let b = db.bilan(j("2026-12-07")).unwrap();
+        assert_eq!(b.envoyees, 3);
+        assert_eq!(b.envoyees_30j, 2);
+        assert_eq!(b.reponses, 2);
+        assert_eq!(b.entretiens, 1);
+        assert_eq!(b.par_source, vec![("manuelle".to_string(), 3, 1)]);
+        assert_eq!(b.par_semaine.len(), 8);
+        assert_eq!(b.par_semaine[7], (j("2026-12-07"), 0));
+        assert_eq!(b.par_semaine[6], (j("2026-11-30"), 1));
+    }
+}
