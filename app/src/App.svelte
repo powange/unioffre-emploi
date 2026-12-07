@@ -44,10 +44,10 @@
         {e.libelle}
         <span class="compteur">
           {#if e.id === "recherche" && infos}{infos.nb_offres}{/if}
-          {#if e.id === "reglages" && infos}v{infos.version}{/if}
         </span>
       </button>
     {/each}
+    <p class="version" title="Version installée">{infos ? `Unioffre Emploi v${infos.version}` : ""}</p>
   </nav>
 
   <main>
@@ -65,10 +65,10 @@
 </div>
 
 <style>
-  .appli { min-height: 100vh; display: flex; }
+  .appli { height: 100vh; display: flex; }
   nav {
     flex: 0 0 240px; background: var(--surface); border-right: 1px solid var(--bordure);
-    padding: 24px 16px; display: flex; flex-direction: column; gap: 4px;
+    padding: 24px 16px 16px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
   }
   .logo { display: flex; align-items: center; gap: 10px; padding: 0 8px 24px; font-size: 18px; font-weight: 700; }
   .accent { color: var(--accent); }
@@ -79,5 +79,6 @@
   .nav:hover { background: var(--neutre-pale); }
   .nav.actif { background: var(--accent-pale); color: var(--accent-fonce); }
   .compteur { color: var(--texte-doux); font-weight: 500; }
-  main { flex: 1; min-width: 0; padding: 32px 40px; }
+  .version { margin: auto 0 0; padding: 16px 12px 0; font-size: 12px; color: var(--texte-doux); }
+  main { flex: 1; min-width: 0; padding: 32px 40px; overflow-y: auto; }
 </style>

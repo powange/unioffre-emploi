@@ -101,3 +101,6 @@ export const CONTRATS: Record<Contrat, string> = {
 export const TELETRAVAIL: Record<Teletravail, string> = {
   sur_site: "Sur site", hybride: "Hybride", total: "Télétravail total",
 };
+
+/** Réglages lus par la partie Rust au lancement. */
+export interface ReglagesNatifs { demarrer_reduit: boolean }

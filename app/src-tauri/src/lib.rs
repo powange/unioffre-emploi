@@ -2,10 +2,16 @@
 //! des commandes à l'interface.
 
 mod commandes;
+mod reglages;
 
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager};
 use unioffre_storage::Db;
+
+/// Argument passé par l'entrée de démarrage automatique de Windows.
+pub const ARG_DEMARRAGE_AUTO: &str = "--demarrage-auto";
 
 /// État partagé : la base locale.
 pub struct Etat {
@@ -13,15 +19,21 @@ pub struct Etat {
     pub dossier_donnees: std::path::PathBuf,
 }
 
+/// Affiche la fenêtre principale et la met au premier plan.
+pub fn afficher(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        // Une seule fenêtre : relancer l'appli remet la fenêtre existante au premier plan.
+        // Une seule instance : relancer l'appli remet la fenêtre existante au premier plan.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
+            afficher(app)
         }))
         .plugin(
             tauri_plugin_log::Builder::new()
@@ -32,14 +44,29 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .args([ARG_DEMARRAGE_AUTO])
+                .build(),
+        )
         .setup(|app| {
             let dossier = app.path().app_data_dir()?;
             std::fs::create_dir_all(dossier.join("documents"))?;
             let db = Db::ouvrir(&dossier.join("data.db"))?;
+            let reglages = reglages::Reglages::lire(&dossier);
             app.manage(Etat {
                 db: Mutex::new(db),
                 dossier_donnees: dossier,
             });
+
+            creer_icone_notification(app.handle())?;
+
+            // La fenêtre est créée cachée : on l'affiche, sauf lancement
+            // automatique avec l'option « démarrer réduit ».
+            let auto = std::env::args().any(|a| a == ARG_DEMARRAGE_AUTO);
+            if !(auto && reglages.demarrer_reduit) {
+                afficher(app.handle());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -52,9 +79,42 @@ pub fn run() {
             commandes::changer_statut,
             commandes::supprimer_offre,
             commandes::sauvegarder_base,
+            commandes::lire_reglages,
+            commandes::ecrire_reglages,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement d'Unioffre Emploi");
+}
+
+/// Icône dans la zone de notification : clic pour ouvrir, menu Ouvrir / Quitter.
+fn creer_icone_notification(app: &AppHandle) -> tauri::Result<()> {
+    let ouvrir = MenuItem::with_id(app, "ouvrir", "Ouvrir Unioffre Emploi", true, None::<&str>)?;
+    let quitter = MenuItem::with_id(app, "quitter", "Quitter", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&ouvrir, &quitter])?;
+    let mut icone = TrayIconBuilder::with_id("principale")
+        .tooltip("Unioffre Emploi")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "ouvrir" => afficher(app),
+            "quitter" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|icone, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                afficher(icone.app_handle());
+            }
+        });
+    if let Some(image) = app.default_window_icon() {
+        icone = icone.icon(image.clone());
+    }
+    icone.build(app)?;
+    Ok(())
 }
 
 fn log_level() -> tauri_plugin_log::log::LevelFilter {

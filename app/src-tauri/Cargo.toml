@@ -22,10 +22,11 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 chrono.workspace = true
-tauri = { version = "2.13", features = [] }
+tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-plugin-log = "2.10"
 tauri-plugin-process = "2.4"
 tauri-plugin-opener = "2.7.3"
+tauri-plugin-autostart = "2.7"
 tauri-plugin-single-instance = "2"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "charset", "http2", "system-proxy", "gzip", "brotli"] }
 
