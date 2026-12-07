@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { LienRecherche, ReglagesNatifs } from "./types";
+import type { Cadre, LienRecherche, ReglagesNatifs, Source } from "./types";
 import type { AnnonceBrute, Analyse, InfosApp, OffreVue, ResultatImport, StatutOffre } from "./types";
 
 /** Vrai quand l'interface tourne dans l'appli (et non dans un simple navigateur). */
@@ -17,6 +17,11 @@ export const api = {
   ecrireReglages: (reglages: ReglagesNatifs) => invoke<void>("ecrire_reglages", { reglages }),
   liensPlateformes: (motsCles: string, lieu: string) =>
     invoke<LienRecherche[]>("liens_plateformes", { motsCles, lieu }),
-  ouvrirNavigateur: (url: string) => invoke<void>("ouvrir_navigateur", { url }),
+  ouvrirNavigateur: (url: string, cadre: Cadre) => invoke<void>("ouvrir_navigateur", { url, cadre }),
+  placerNavigateur: (cadre: Cadre) => invoke<void>("placer_navigateur", { cadre }),
+  masquerNavigateur: () => invoke<void>("masquer_navigateur"),
+  fermerNavigateur: () => invoke<void>("fermer_navigateur"),
+  precedentNavigateur: () => invoke<void>("precedent_navigateur"),
+  logoPlateforme: (source: Source) => invoke<string | null>("logo_plateforme", { source }),
   sauvegarderAvantMaj: () => invoke<string>("sauvegarder_base"),
 };

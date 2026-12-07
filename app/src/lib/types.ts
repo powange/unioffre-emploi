@@ -107,5 +107,8 @@ export interface ReglagesNatifs { demarrer_reduit: boolean }
 
 export interface LienRecherche { source: Source; libelle: string; url: string }
 
-/** Page affichée dans la fenêtre de recherche (null quand elle est fermée). */
+/** Emplacement du panneau de recherche dans la fenêtre, en pixels CSS. */
+export interface Cadre { x: number; y: number; largeur: number; hauteur: number }
+
+/** Page affichée dans le panneau de recherche (null quand il est fermé). */
 export type PageAffichee = { url: string; est_offre: boolean } | null;

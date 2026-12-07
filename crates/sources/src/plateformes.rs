@@ -1,5 +1,5 @@
 //! Recherche fédérée : l'appli ouvre la page de résultats de chaque
-//! plateforme, déjà remplie, dans une fenêtre où l'utilisateur navigue
+//! plateforme, déjà remplie, dans un panneau de l’appli où l'utilisateur navigue
 //! lui-même. Aucune page de résultats n'est lue automatiquement.
 
 use crate::source_depuis_url;

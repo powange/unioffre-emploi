@@ -6,6 +6,9 @@
   import FormulaireOffre from "./FormulaireOffre.svelte";
   import ImportLien from "./ImportLien.svelte";
   import RechercheFederee from "./RechercheFederee.svelte";
+  import LogoPlateforme from "./LogoPlateforme.svelte";
+  import PanneauNavigateur from "./PanneauNavigateur.svelte";
+  import { navigateur } from "../lib/navigateur.svelte";
 
   let { onChange }: { onChange: () => void } = $props();
 
@@ -40,7 +43,8 @@
   onMount(charger);
 </script>
 
-<div class="ecran">
+<div class="ecran" class:partage={navigateur.ouvert}>
+<div class="colonne">
   <div class="entete">
     <h1>Recherche d'offres</h1>
     <button class="bouton secondaire" onclick={() => (ajout = !ajout)}>{ajout ? "Fermer" : "Saisir une offre à la main"}</button>
@@ -102,9 +106,9 @@
             <div class="sources">
               {#each o.sources as s, i (i)}
                 {#if s.url}
-                  <button class="pastille lien-source" title="Ouvrir l'annonce" onclick={() => openUrl(s.url!)}>{SOURCES[s.source]} ↗</button>
+                  <button class="pastille source lien-source" title="Ouvrir l'annonce" onclick={() => openUrl(s.url!)}><LogoPlateforme source={s.source} taille={14} />{SOURCES[s.source]} ↗</button>
                 {:else}
-                  <span class="pastille">{SOURCES[s.source]}</span>
+                  <span class="pastille source"><LogoPlateforme source={s.source} taille={14} />{SOURCES[s.source]}</span>
                 {/if}
               {/each}
             </div>
@@ -122,9 +126,21 @@
     </ul>
   {/if}
 </div>
+{#if navigateur.ouvert}
+  <PanneauNavigateur />
+{/if}
+</div>
 
 <style>
-  .ecran { display: flex; flex-direction: column; gap: 20px; max-width: 1080px; }
+  .ecran { max-width: 1080px; }
+  .colonne { display: flex; flex-direction: column; gap: 20px; }
+  /* Panneau ouvert : la recherche à gauche (défilante), la plateforme à droite. */
+  .ecran.partage {
+    max-width: none; height: calc(100vh - 64px); display: grid; gap: 20px;
+    grid-template-columns: minmax(340px, 30%) 1fr;
+  }
+  .partage .colonne { overflow-y: auto; min-height: 0; padding-right: 4px; }
+  .source { display: inline-flex; align-items: center; gap: 6px; }
   .entete { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .vide { color: var(--texte-doux); }
   .liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }

@@ -2,6 +2,7 @@
 //! des commandes à l'interface.
 
 mod commandes;
+mod logos;
 mod navigateur;
 mod reglages;
 
@@ -91,6 +92,11 @@ pub fn run() {
             commandes::ecrire_reglages,
             navigateur::liens_plateformes,
             navigateur::ouvrir_navigateur,
+            navigateur::placer_navigateur,
+            navigateur::masquer_navigateur,
+            navigateur::fermer_navigateur,
+            navigateur::precedent_navigateur,
+            logos::logo_plateforme,
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement d'Unioffre Emploi");
