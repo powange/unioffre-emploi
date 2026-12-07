@@ -90,7 +90,7 @@ fn france_travail(titre: &str, description: Option<&str>) -> Option<AnnonceBrute
 }
 
 /// « Salaire : Annuel de 40000.0 Euros à 45000.0 Euros » / « Mensuel de 2000.0 Euros sur 12 mois ».
-fn salaire_france_travail(d: &str) -> Option<Salaire> {
+pub(crate) fn salaire_france_travail(d: &str) -> Option<Salaire> {
     let apres = d.split("Salaire : ").nth(1)?.split(" - ").next()?;
     let facteur = if apres.starts_with("Mensuel") {
         12.0

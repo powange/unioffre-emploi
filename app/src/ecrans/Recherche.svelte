@@ -41,6 +41,24 @@
   }
 
   onMount(charger);
+
+  // Offre importée d'un clic depuis le panneau : liste et compteur à jour.
+  $effect(() => {
+    if (navigateur.imports === 0) return;
+    void charger().then(onChange);
+  });
+
+  /** Informations complémentaires affichées sous l'offre. */
+  function complements(o: OffreVue): string[] {
+    const d = o.details;
+    return [
+      d.experience && `Expérience : ${d.experience}`,
+      d.qualification,
+      d.duree_travail,
+      !o.salaire && d.salaire_texte && `Salaire : ${d.salaire_texte}`,
+      d.metier && (d.code_rome ? `${d.metier} (${d.code_rome})` : d.metier),
+    ].filter((x): x is string => !!x);
+  }
 </script>
 
 <div class="ecran" class:partage={navigateur.ouvert}>
@@ -101,9 +119,15 @@
             {#if o.teletravail}<span>{TELETRAVAIL[o.teletravail]}</span>{/if}
             {#if salaire(o)}<span>{salaire(o)}</span>{/if}
           </div>
+          {#if complements(o).length}
+            <div class="complements">{#each complements(o) as c (c)}<span>{c}</span>{/each}</div>
+          {/if}
           {#if o.description}<p class="description">{o.description}</p>{/if}
           <div class="actions">
             <div class="sources">
+              {#if o.details.url_candidature}
+                <button class="pastille postuler" title="Ouvrir le lien de candidature" onclick={() => openUrl(o.details.url_candidature!)}>Postuler ↗</button>
+              {/if}
               {#each o.sources as s, i (i)}
                 {#if s.url}
                   <button class="pastille source lien-source" title="Ouvrir l'annonce" onclick={() => openUrl(s.url!)}><LogoPlateforme source={s.source} taille={14} />{SOURCES[s.source]} ↗</button>
@@ -132,7 +156,7 @@
 </div>
 
 <style>
-  .ecran { max-width: 1080px; }
+  .ecran { width: 100%; }
   .colonne { display: flex; flex-direction: column; gap: 20px; }
   /* Panneau ouvert : la recherche à gauche (défilante), la plateforme à droite. */
   .ecran.partage {
@@ -141,6 +165,9 @@
   }
   .partage .colonne { overflow-y: auto; min-height: 0; padding-right: 4px; }
   .source { display: inline-flex; align-items: center; gap: 6px; }
+  .complements { display: flex; flex-wrap: wrap; gap: 6px; }
+  .complements span { font-size: 13px; padding: 2px 8px; border-radius: 6px; background: var(--neutre-pale); color: var(--texte-2); }
+  .postuler { border: 0; cursor: pointer; background: var(--accent); color: #fff; }
   .entete { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .vide { color: var(--texte-doux); }
   .liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }

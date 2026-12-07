@@ -8,14 +8,25 @@
 //! distantes). On ne lit que son adresse.
 
 use crate::reglages::Reglages;
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use tauri::webview::{Cookie, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl};
+use unioffre_core::Source;
+use unioffre_sources::affichee::{self, PageAffichee as OffreAffichee};
 use unioffre_sources::plateformes::{LienRecherche, est_page_offre, liens_recherche};
 
 const LABEL: &str = "navigateur";
 const FENETRE: &str = "main";
 pub const EVENEMENT: &str = "navigateur-url";
+/// Offre enregistrée d'un clic depuis le panneau.
+const EVT_IMPORTEE: &str = "offre-importee";
+/// Offre à compléter dans le formulaire (page illisible).
+const EVT_A_VERIFIER: &str = "offre-a-verifier";
+/// Adresse (jamais chargée) par laquelle le script du panneau transmet une offre.
+const HOTE_ENVOI: &str = "unioffre-import.invalid";
+/// Boutons « Importer » posés sur les offres des pages du panneau.
+const SCRIPT: &str = include_str!("injecte.js");
 
 /// Profil WebView2 propre au panneau : ses cookies et données de sites sont
 /// conservés d'un lancement à l'autre, à part de ceux de l'interface.
@@ -74,7 +85,13 @@ pub async fn ouvrir_navigateur(app: AppHandle, url: String, cadre: Cadre) -> Res
         .ok_or("fenêtre principale introuvable")?;
     fenetre
         .add_child(
-            WebviewBuilder::new(LABEL, WebviewUrl::External(cible)).profile_identifier(PROFIL),
+            WebviewBuilder::new(LABEL, WebviewUrl::External(cible))
+                .profile_identifier(PROFIL)
+                .initialization_script(SCRIPT)
+                .on_navigation({
+                    let app = app.clone();
+                    move |url| intercepter(&app, url)
+                }),
             LogicalPosition::new(cadre.x, cadre.y),
             LogicalSize::new(cadre.largeur.max(1.0), cadre.hauteur.max(1.0)),
         )
@@ -172,6 +189,128 @@ fn garder_connexions(app: &AppHandle, w: &Webview) {
 
 fn est_de_session(c: &Cookie<'_>) -> bool {
     c.expires().is_none_or(|e| e.is_session())
+}
+
+/// Importe l'offre affichée dans le panneau (bouton de la barre du panneau).
+#[tauri::command]
+pub async fn importer_page_affichee(app: AppHandle) -> Result<(), String> {
+    match panneau(&app) {
+        Some(w) => w
+            .eval("window.__unioffre && window.__unioffre.importerPage()")
+            .map_err(|e| e.to_string()),
+        None => Err("aucune page ouverte".into()),
+    }
+}
+
+#[derive(Deserialize)]
+struct Envoi {
+    #[serde(flatten)]
+    page: OffreAffichee,
+    cle: String,
+}
+
+#[derive(Clone, Serialize)]
+struct Importee {
+    intitule: String,
+    employeur: Option<String>,
+    deja_importee: bool,
+}
+
+/// Navigation demandée par le panneau : les envois du bouton « Importer »
+/// sont traités puis annulés (la page ne change pas), le reste passe.
+fn intercepter(app: &AppHandle, url: &tauri::Url) -> bool {
+    if url.host_str() != Some(HOTE_ENVOI) {
+        return true;
+    }
+    if let Some(d) = url
+        .query_pairs()
+        .find(|(k, _)| k == "d")
+        .map(|(_, v)| v.into_owned())
+    {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { importer_envoi(app, d).await });
+    }
+    false
+}
+
+async fn importer_envoi(app: AppHandle, donnees: String) {
+    let Some(envoi) = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(donnees.trim_end_matches('='))
+        .ok()
+        .and_then(|o| serde_json::from_slice::<Envoi>(&o).ok())
+    else {
+        return;
+    };
+    // N'accepte que les envois d'une page de plateforme, pour une offre de plateforme.
+    let page_ok = panneau(&app)
+        .and_then(|w| w.url().ok())
+        .is_some_and(|u| affichee::plateforme_connue(u.as_str()));
+    if !page_ok || !affichee::plateforme_connue(&envoi.page.url) {
+        signaler(&app, &envoi.cle, "erreur", "page non prise en charge");
+        return;
+    }
+    let mut annonce = affichee::annonce(&envoi.page);
+    // Carte de résultats : la page de l'offre (une seule, à la demande) est plus
+    // complète. LinkedIn la refuse sans connexion et France Travail n'y met
+    // que des métadonnées : on garde la carte.
+    let source = unioffre_sources::source_depuis_url(&envoi.page.url);
+    if envoi.page.carte
+        && !matches!(source, Source::LinkedIn | Source::FranceTravail)
+        && let Ok(html) = crate::commandes::telecharger(&envoi.page.url).await
+        && let Some(a) = unioffre_sources::analyser_page(&html, &envoi.page.url)
+            .filter(|a| !a.intitule.trim().is_empty())
+    {
+        annonce = Some(a);
+    }
+    let Some(annonce) = annonce else {
+        let minimale = unioffre_sources::texte::analyser("", Some(&envoi.page.url));
+        let _ = app.emit(EVT_A_VERIFIER, &minimale);
+        signaler(
+            &app,
+            &envoi.cle,
+            "verifier",
+            "complétez l'offre dans l'appli",
+        );
+        return;
+    };
+    let resultat = app
+        .try_state::<crate::Etat>()
+        .ok_or_else(|| "appli en cours de démarrage".to_owned())
+        .and_then(|etat| {
+            let mut db = etat.db.lock().map_err(|_| "base verrouillée".to_owned())?;
+            db.importer_annonce(&annonce).map_err(|e| e.to_string())
+        });
+    match resultat {
+        Ok(r) => {
+            let _ = app.emit(
+                EVT_IMPORTEE,
+                Importee {
+                    intitule: annonce.intitule.clone(),
+                    employeur: annonce.employeur_nom.clone(),
+                    deja_importee: r.deja_importee,
+                },
+            );
+            let etat = if r.deja_importee { "doublon" } else { "ok" };
+            signaler(&app, &envoi.cle, etat, &annonce.intitule);
+        }
+        Err(e) => {
+            log::warn!("import depuis le panneau : {e}");
+            signaler(&app, &envoi.cle, "erreur", &e);
+        }
+    }
+}
+
+/// Affiche le résultat sur le bouton cliqué dans la page.
+fn signaler(app: &AppHandle, cle: &str, resultat: &str, message: &str) {
+    let js = format!(
+        "window.__unioffre && window.__unioffre.etat({}, {}, {})",
+        serde_json::Value::from(cle),
+        serde_json::Value::from(resultat),
+        serde_json::Value::from(message)
+    );
+    if let Some(w) = panneau(app) {
+        let _ = w.eval(js);
+    }
 }
 
 /// Revient à la page précédente du panneau.

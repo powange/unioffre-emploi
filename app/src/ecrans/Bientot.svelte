@@ -11,6 +11,6 @@
 </div>
 
 <style>
-  .ecran { display: flex; flex-direction: column; gap: 20px; max-width: 1080px; }
+  .ecran { display: flex; flex-direction: column; gap: 20px; width: 100%; }
   .carte p { margin: 0 0 8px; }
 </style>

@@ -7,6 +7,31 @@ export type Teletravail = "sur_site" | "hybride" | "total";
 
 export interface Salaire { min: number | null; max: number | null }
 
+/** Informations complémentaires publiées par les plateformes. */
+export interface DetailsOffre {
+  numero: string | null;
+  mise_a_jour_le: string | null;
+  limite_le: string | null;
+  experience: string | null;
+  qualification: string | null;
+  metier: string | null;
+  code_rome: string | null;
+  duree_travail: string | null;
+  salaire_texte: string | null;
+  competences: string | null;
+  url_candidature: string | null;
+  employeur_description: string | null;
+  employeur_site: string | null;
+  employeur_secteur: string | null;
+  employeur_effectif: string | null;
+}
+
+export const detailsVides = (): DetailsOffre => ({
+  numero: null, mise_a_jour_le: null, limite_le: null, experience: null, qualification: null, metier: null,
+  code_rome: null, duree_travail: null, salaire_texte: null, competences: null, url_candidature: null,
+  employeur_description: null, employeur_site: null, employeur_secteur: null, employeur_effectif: null,
+});
+
 export interface Offre {
   id: number;
   intitule: string;
@@ -19,6 +44,7 @@ export interface Offre {
   salaire: Salaire | null;
   description: string | null;
   publiee_le: string | null;
+  details: DetailsOffre;
   statut: StatutOffre;
   note: string | null;
   creee_le: string;
@@ -63,12 +89,13 @@ export interface AnnonceBrute {
   salaire: Salaire | null;
   description: string | null;
   publiee_le: string | null;
+  details: DetailsOffre;
 }
 
 export const annonceVide = (): AnnonceBrute => ({
   source: null, id_source: null, url: null, url_candidature: null, reference: null, intitule: "",
   employeur_nom: null, employeur_site: null, lieu: null, code_postal: null, contrat: null,
-  teletravail: null, salaire: null, description: null, publiee_le: null,
+  teletravail: null, salaire: null, description: null, publiee_le: null, details: detailsVides(),
 });
 
 export type Analyse =

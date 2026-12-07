@@ -94,6 +94,16 @@ impl Db {
                 salaire: a.salaire,
                 description: a.description.clone(),
                 publiee_le: a.publiee_le,
+                details: {
+                    let mut d = a.details.clone();
+                    d.completer(&unioffre_core::DetailsOffre {
+                        url_candidature: a.url_candidature.clone(),
+                        employeur_site: a.employeur_site.clone(),
+                        numero: a.reference.clone(),
+                        ..Default::default()
+                    });
+                    d
+                },
             },
         )?;
         tx.execute(
@@ -183,8 +193,25 @@ mod tests {
             lieu: Some("Vendôme (41)".into()),
             contrat: Some(Contrat::Cdi),
             description: Some("Concevoir des API.".into()),
+            url_candidature: Some("https://isagri.fr/postuler".into()),
+            details: unioffre_core::DetailsOffre {
+                experience: Some("2 ans".into()),
+                ..Default::default()
+            },
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn details_conserves() {
+        let mut db = Db::en_memoire().unwrap();
+        let r = db.importer_annonce(&annonce()).unwrap();
+        let d = db.offre(r.offre_id).unwrap().unwrap().details;
+        assert_eq!(d.experience.as_deref(), Some("2 ans"));
+        assert_eq!(
+            d.url_candidature.as_deref(),
+            Some("https://isagri.fr/postuler")
+        );
     }
 
     #[test]

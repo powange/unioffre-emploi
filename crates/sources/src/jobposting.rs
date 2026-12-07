@@ -8,6 +8,7 @@ use crate::{AnnonceBrute, source_depuis_url};
 use chrono::NaiveDate;
 use scraper::{Html, Selector};
 use serde_json::Value;
+use unioffre_core::DetailsOffre;
 use unioffre_core::{Contrat, Salaire, Teletravail};
 
 /// Extrait la première annonce `JobPosting` d'une page HTML, si elle existe.
@@ -183,6 +184,54 @@ fn convertir(jp: &Value, url: Option<&str>) -> AnnonceBrute {
         salaire: salaire(jp.get("baseSalary")),
         description,
         publiee_le: date(jp.get("datePosted")),
+        details: details(jp),
+    }
+}
+
+/// Expérience demandée : texte, ou nombre de mois (`monthsOfExperience`).
+fn experience(v: Option<&Value>) -> Option<String> {
+    let v = v?;
+    if let Some(mois) = nombre(v.get("monthsOfExperience")) {
+        let mois = mois.round() as u32;
+        return Some(if mois >= 12 && mois % 12 == 0 {
+            format!("{} an{}", mois / 12, if mois >= 24 { "s" } else { "" })
+        } else {
+            format!("{mois} mois")
+        });
+    }
+    texte(v.get("description"))
+        .or_else(|| texte(Some(v)))
+        .map(|t| html_vers_texte(&t))
+}
+
+fn details(jp: &Value) -> DetailsOffre {
+    let org = jp.get("hiringOrganization");
+    let metier = texte(jp.get("occupationalCategory"));
+    // Code ROME en tête ou entre parenthèses : « M1805 - Études et développement… ».
+    let code_rome = metier.as_deref().and_then(|m| {
+        m.split(|c: char| !c.is_ascii_alphanumeric())
+            .find(|t| {
+                t.len() == 5
+                    && t.as_bytes()[0].is_ascii_uppercase()
+                    && t[1..].chars().all(|c| c.is_ascii_digit())
+            })
+            .map(str::to_owned)
+    });
+    DetailsOffre {
+        limite_le: date(jp.get("validThrough")),
+        experience: experience(jp.get("experienceRequirements")),
+        qualification: jp
+            .get("educationRequirements")
+            .and_then(|e| texte(e.get("credentialCategory")).or_else(|| texte(Some(e)))),
+        metier,
+        code_rome,
+        duree_travail: texte(jp.get("workHours")),
+        competences: texte(jp.get("skills")).map(|t| html_vers_texte(&t)),
+        employeur_description: org
+            .and_then(|o| texte(o.get("description")))
+            .map(|t| html_vers_texte(&t)),
+        employeur_secteur: texte(jp.get("industry")),
+        ..Default::default()
     }
 }
 
@@ -192,6 +241,26 @@ mod tests {
     use unioffre_core::Source;
 
     const PAGE: &str = include_str!("../tests/fixtures/offre_jobposting.html");
+
+    #[test]
+    fn details_complementaires() {
+        let html = r#"<script type="application/ld+json">{"@type":"JobPosting","title":"Dev",
+            "experienceRequirements":{"@type":"OccupationalExperienceRequirements","monthsOfExperience":24},
+            "educationRequirements":{"credentialCategory":"Bac+5"},
+            "occupationalCategory":"M1805 - Études et développement informatique",
+            "workHours":"35H/semaine","validThrough":"2027-01-31",
+            "hiringOrganization":{"name":"Acme","description":"<p>Éditeur de logiciels</p>"}}</script>"#;
+        let d = extraire(html, None).unwrap().details;
+        assert_eq!(d.experience.as_deref(), Some("2 ans"));
+        assert_eq!(d.qualification.as_deref(), Some("Bac+5"));
+        assert_eq!(d.code_rome.as_deref(), Some("M1805"));
+        assert_eq!(d.duree_travail.as_deref(), Some("35H/semaine"));
+        assert_eq!(d.limite_le, NaiveDate::from_ymd_opt(2027, 1, 31));
+        assert_eq!(
+            d.employeur_description.as_deref(),
+            Some("Éditeur de logiciels")
+        );
+    }
 
     #[test]
     fn extrait_une_offre_complete() {

@@ -41,7 +41,7 @@
 
 <style>
   .bandeau {
-    max-width: 1080px; margin-bottom: 24px; background: var(--accent-pale); color: var(--accent-fonce);
+    margin-bottom: 24px; background: var(--accent-pale); color: var(--accent-fonce);
     border-radius: 12px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 12px;
     align-items: center; justify-content: space-between;
   }

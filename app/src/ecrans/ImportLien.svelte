@@ -24,13 +24,13 @@
   /** Offre affichée dans le panneau de recherche, prête à être importée. */
   const offreAffichee = $derived(navigateur.page?.est_offre ? navigateur.page.url : null);
 
-  // « Importer cette offre » cliqué dans la barre du panneau.
+  // Offre du panneau illisible : à compléter dans le formulaire.
   $effect(() => {
-    const d = navigateur.aImporter;
-    if (!d) return;
+    const v = navigateur.aVerifier;
+    if (!v) return;
     untrack(() => {
-      lien = d.url;
-      void lancer();
+      lien = v.annonce.url ?? "";
+      etape = { nom: "coller", raison: "la page affichée ne contient pas assez d'informations", annonce: v.annonce };
     });
   });
 
@@ -51,10 +51,9 @@
     await lancer();
   }
 
+  /** Importe l'offre affichée dans le panneau, depuis ce qui est à l'écran. */
   function importerAffichee() {
-    if (!offreAffichee) return;
-    lien = offreAffichee;
-    void lancer();
+    if (offreAffichee) navigateur.importerAffichee();
   }
 
   async function analyser(e: SubmitEvent) {

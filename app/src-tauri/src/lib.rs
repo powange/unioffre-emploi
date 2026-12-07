@@ -97,6 +97,7 @@ pub fn run() {
             navigateur::fermer_navigateur,
             navigateur::precedent_navigateur,
             navigateur::effacer_donnees_navigation,
+            navigateur::importer_page_affichee,
             logos::logo_plateforme,
         ])
         .run(tauri::generate_context!())

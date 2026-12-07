@@ -22,6 +22,7 @@ export const api = {
   masquerNavigateur: () => invoke<void>("masquer_navigateur"),
   fermerNavigateur: () => invoke<void>("fermer_navigateur"),
   precedentNavigateur: () => invoke<void>("precedent_navigateur"),
+  importerPageAffichee: () => invoke<void>("importer_page_affichee"),
   effacerDonneesNavigation: () => invoke<void>("effacer_donnees_navigation"),
   logoPlateforme: (source: Source) => invoke<string | null>("logo_plateforme", { source }),
   sauvegarderAvantMaj: () => invoke<string>("sauvegarder_base"),
