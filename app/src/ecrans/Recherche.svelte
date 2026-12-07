@@ -23,7 +23,24 @@
     | { type: "import"; aCompleter: AnnonceBrute | null; n: number }
     | { type: "saisie" }
     | { type: "edition"; id: number; annonce: AnnonceBrute; n: number }
+    | { type: "suppression"; id: number; intitule: string; employeur: string | null }
   >(null);
+  let suppressionEnCours = $state(false);
+
+  /** Supprime l'offre après confirmation (ses candidatures et annonces liées aussi). */
+  async function supprimer(id: number) {
+    suppressionEnCours = true;
+    try {
+      await api.supprimer(id);
+      modale = null;
+      await apresAjout();
+    } catch (e) {
+      erreur = String(e);
+      modale = null;
+    } finally {
+      suppressionEnCours = false;
+    }
+  }
   let n = 0;
 
   // Offre du panneau illisible : la fenêtre d'import s'ouvre pour la compléter.
@@ -136,6 +153,10 @@
           titre={modale.annonce.intitule}
           initial={modale.annonce}
           offreId={modale.id}
+          onSupprimer={() => {
+            if (modale?.type === "edition")
+              modale = { type: "suppression", id: modale.id, intitule: modale.annonce.intitule, employeur: modale.annonce.employeur_nom };
+          }}
           onEnregistree={async () => {
             modale = null;
             await apresAjout();
@@ -143,6 +164,22 @@
         />
       </Modale>
     {/key}
+  {:else if modale?.type === "suppression"}
+    <Modale titre="Supprimer l'offre ?" onFermer={() => (modale = null)}>
+      <div class="confirmation">
+        <p>
+          <strong>{modale.intitule}</strong>{#if modale.employeur} chez {modale.employeur}{/if} sera supprimée de vos offres,
+          avec son suivi de candidature. Cette action est définitive.
+        </p>
+        <div class="boutons">
+          <button class="bouton secondaire" onclick={() => (modale = null)}>Annuler</button>
+          <button
+            class="bouton supprimer"
+            disabled={suppressionEnCours}
+            onclick={() => modale?.type === "suppression" && supprimer(modale.id)}>Supprimer</button>
+        </div>
+      </div>
+    </Modale>
   {/if}
 
   <h2>Mes offres</h2>
@@ -195,6 +232,11 @@
             </div>
             <div class="droite">
             <button class="bouton secondaire" onclick={() => modifier(o.id)}>Modifier</button>
+            <button
+              class="bouton secondaire icone-supprimer"
+              title="Supprimer l'offre"
+              aria-label="Supprimer l'offre"
+              onclick={() => (modale = { type: "suppression", id: o.id, intitule: o.intitule, employeur: o.employeur })}>🗑</button>
             <label class="champ statut">
               Statut
               <select value={o.statut} onchange={(e) => changerStatut(o, e.currentTarget.value as StatutOffre)}>
@@ -245,6 +287,12 @@
   .lien-source:hover { background: var(--accent-pale); color: var(--accent-fonce); }
   .droite { display: flex; align-items: center; gap: 12px; }
   .droite .bouton { height: 36px; }
+  .icone-supprimer { padding: 0 10px; }
+  .icone-supprimer:hover { color: var(--danger-texte); background: var(--danger-fond); }
+  .confirmation { display: flex; flex-direction: column; gap: 16px; }
+  .confirmation p { margin: 0; }
+  .confirmation .boutons { justify-content: flex-end; }
+  .supprimer { background: var(--danger-texte); border-color: var(--danger-texte); }
   .statut { flex-direction: row; align-items: center; }
   .statut select { height: 36px; }
 </style>

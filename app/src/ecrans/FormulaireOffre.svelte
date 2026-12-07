@@ -11,12 +11,15 @@
     titre = "Nouvelle offre",
     offreId = null,
     onEnregistree,
+    onSupprimer,
   }: {
     initial?: AnnonceBrute;
     titre?: string;
     /** Offre existante à modifier (sinon une nouvelle offre est enregistrée). */
     offreId?: number | null;
     onEnregistree: (offreId: number, dejaImportee: boolean) => void;
+    /** Proposé seulement pour une offre existante. */
+    onSupprimer?: () => void;
   } = $props();
 
   // Copie modifiable de l'annonce reçue (le formulaire est recréé à chaque nouvel import).
@@ -155,7 +158,12 @@
     <div class="grille">{@render champs(EMPLOYEUR)}</div>
   </details>
   {#if erreur}<p role="alert">Erreur : {erreur}</p>{/if}
-  <div><button class="bouton" disabled={envoi || !intitule.trim()}>Enregistrer</button></div>
+  <div class="pied">
+    <button class="bouton" disabled={envoi || !intitule.trim()}>Enregistrer</button>
+    {#if onSupprimer}
+      <button type="button" class="bouton secondaire danger" disabled={envoi} onclick={onSupprimer}>Supprimer l'offre</button>
+    {/if}
+  </div>
 </form>
 
 <style>
@@ -167,4 +175,7 @@
   .plus summary { cursor: pointer; font-weight: 600; color: var(--accent-fonce); }
   .plus h3 { margin: 16px 0 8px; font-size: 14px; color: var(--texte-2); }
   .court { min-height: 80px; }
+  .pied { display: flex; justify-content: space-between; gap: 12px; }
+  .danger { color: var(--danger-texte); }
+  .danger:hover { background: var(--danger-fond); }
 </style>
